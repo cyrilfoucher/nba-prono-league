@@ -1,0 +1,6 @@
+.pending,
+.pending:active {
+  opacity: 0.6;
+  cursor: wait;
+  transform: none;
+}

@@ -27,7 +27,8 @@
   --color-menu-item-hover: light-dark(rgb(0 0 0 / 6%), rgb(255 255 255 / 8%));
 
   /* Typographie */
-  --font-family: var(--font-geist-sans), system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-family:
+    var(--font-geist-sans, system-ui), system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-size-xs: 0.75rem;
   --font-size-sm: 0.875rem;
   --font-size-md: 1rem;

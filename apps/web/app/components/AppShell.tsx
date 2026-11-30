@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useCallback, useState, type ReactNode } from "react";
 
+import type { CurrentUser } from "../accounts/session";
 import styles from "./AppShell.module.css";
 import type { Theme } from "../theme/theme";
 import { Footer } from "./Footer";
@@ -11,12 +12,13 @@ import { Header } from "./Header";
 interface AppShellProps {
   children: ReactNode;
   initialTheme: Theme;
+  user: CurrentUser | null;
 }
 
 // Garde l'état du menu au-dessus de l'en-tête, du contenu et du pied de page : quand
 // le menu est ouvert, le contenu et le pied de page deviennent inertes (ni clic ni
 // focus clavier), seul l'en-tête reste accessible.
-export function AppShell({ children, initialTheme }: AppShellProps) {
+export function AppShell({ children, initialTheme, user }: AppShellProps) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const pathname = usePathname();
   const [previousPathname, setPreviousPathname] = useState(pathname);
@@ -35,6 +37,7 @@ export function AppShell({ children, initialTheme }: AppShellProps) {
         isMenuOpen={isMenuOpen}
         currentPath={pathname}
         initialTheme={initialTheme}
+        user={user}
         onToggleMenu={() => setIsMenuOpen((open) => !open)}
         onCloseMenu={closeMenu}
       />

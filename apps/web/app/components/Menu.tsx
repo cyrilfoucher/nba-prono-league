@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useEffect, useRef, type ComponentType, type CSSProperties, type SVGProps } from "react";
 
+import { AccountMenu } from "../accounts/AccountMenu";
+import type { CurrentUser } from "../accounts/session";
 import type { Theme } from "../theme/theme";
 import { ThemeSwitcher } from "../theme/ThemeSwitcher";
 import { classNames } from "./class-names";
@@ -31,21 +33,29 @@ interface MenuProps {
   open: boolean;
   currentPath: string;
   initialTheme: Theme;
-  // Appelée après un clic sur un lien du menu.
+  user: CurrentUser | null;
+  // Appelée après un clic sur un lien du menu ou une déconnexion.
   onNavigate: () => void;
 }
 
-export function Menu({ id, open, currentPath, initialTheme, onNavigate }: MenuProps) {
+export function Menu({ id, open, currentPath, initialTheme, user, onNavigate }: MenuProps) {
   const firstLinkRef = useRef<HTMLAnchorElement>(null);
+  const signInLinkRef = useRef<HTMLAnchorElement>(null);
+  const isSignedIn = user !== null;
 
+  // Connecté, on évite le bouton « Déconnexion » : un appui réflexe sur Entrée
+  // déconnecterait l'utilisateur.
   useEffect(() => {
-    if (open) {
-      firstLinkRef.current?.focus();
+    if (!open) {
+      return;
     }
-  }, [open]);
+    const target = isSignedIn ? firstLinkRef.current : signInLinkRef.current;
+    target?.focus();
+  }, [open, isSignedIn]);
 
   return (
     <div id={id} className={classNames(styles.menu, open && styles.open)} inert={!open}>
+      <AccountMenu user={user} signInLinkRef={signInLinkRef} onNavigate={onNavigate} />
       <nav aria-label="Menu principal" className={styles.nav}>
         <ul className={styles.list}>
           {MENU_ITEMS.map(({ label, Icon, href }, index) => {

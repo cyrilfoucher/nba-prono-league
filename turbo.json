@@ -1,7 +1,18 @@
 {
   "$schema": "https://turborepo.dev/schema.json",
   "ui": "tui",
-  "globalEnv": ["BALLDONTLIE_API_KEY", "CRON_SECRET", "DATABASE_URL", "DIRECT_URL", "NODE_ENV"],
+  "globalEnv": [
+    "BALLDONTLIE_API_KEY",
+    "BETTER_AUTH_SECRET",
+    "BETTER_AUTH_URL",
+    "CRON_SECRET",
+    "DATABASE_URL",
+    "DIRECT_URL",
+    "NODE_ENV",
+    "VERCEL_BRANCH_URL",
+    "VERCEL_ENV",
+    "VERCEL_URL"
+  ],
   "tasks": {
     "db:generate": {
       "inputs": ["prisma/schema.prisma", "prisma.config.ts"],

@@ -1,0 +1,18 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.switch {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  text-align: center;
+}
+
+/* Souligné : le lien se distingue du texte autrement que par la couleur. */
+.link {
+  color: var(--color-accent-text);
+  font-weight: var(--font-weight-bold);
+  text-decoration: underline;
+}

@@ -1,0 +1,8 @@
+.error {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-loss);
+  border-radius: var(--radius-md);
+  color: var(--color-loss);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+}

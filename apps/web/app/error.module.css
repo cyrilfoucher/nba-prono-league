@@ -18,3 +18,10 @@
 .message {
   color: var(--color-text-muted);
 }
+
+/* Marges de la page d'erreur globale, qui n'a pas le layout de l'appli. */
+.page {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-4);
+}

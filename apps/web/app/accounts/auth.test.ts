@@ -1,0 +1,209 @@
+import { isAPIError, type APIError } from "better-auth/api";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { auth } from "./auth";
+
+// Base en mémoire partagée avec les mocks ; les variables d'environnement sont factices
+// et posées avant l'import de auth.ts, qui les lit au chargement.
+const db = vi.hoisted(() => {
+  vi.stubEnv("BETTER_AUTH_SECRET", "secret-factice-pour-les-tests-uniquement");
+  vi.stubEnv("BETTER_AUTH_URL", "http://localhost:3000");
+  vi.stubEnv("VERCEL_ENV", undefined);
+  vi.stubEnv("VERCEL_URL", undefined);
+  vi.stubEnv("VERCEL_BRANCH_URL", undefined);
+  const user: Record<string, unknown>[] = [];
+  const session: Record<string, unknown>[] = [];
+  const account: Record<string, unknown>[] = [];
+  const verification: Record<string, unknown>[] = [];
+  return { user, session, account, verification };
+});
+
+// Le vrai client Prisma n'est jamais chargé : aucune connexion à Neon.
+vi.mock("@repo/db", () => ({ prisma: {} }));
+vi.mock("better-auth/adapters/prisma", async () => {
+  const { memoryAdapter } = await import("better-auth/adapters/memory");
+  return { prismaAdapter: () => memoryAdapter(db) };
+});
+// Hors de Next, cookies() n'existe pas : le plugin est remplacé par un plugin vide.
+vi.mock("better-auth/next-js", () => ({ nextCookies: () => ({ id: "next-cookies" }) }));
+
+const PASSWORD = "motdepasse-solide";
+
+async function catchAPIError(promise: Promise<unknown>): Promise<APIError> {
+  try {
+    await promise;
+  } catch (error) {
+    if (isAPIError(error)) {
+      return error;
+    }
+    throw error;
+  }
+  throw new Error("Une APIError était attendue");
+}
+
+// Transforme les cookies posés par l'inscription en en-tête Cookie d'une requête suivante.
+function cookieHeadersFrom(responseHeaders: Headers): Headers {
+  const cookie = responseHeaders
+    .getSetCookie()
+    .map((setCookie) => setCookie.split(";")[0])
+    .join("; ");
+  return new Headers({ cookie });
+}
+
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
+
+describe("hook d'inscription de auth.ts", () => {
+  beforeEach(() => {
+    for (const rows of Object.values(db)) {
+      rows.length = 0;
+    }
+  });
+
+  it("inscrit un joueur valide", async () => {
+    await auth.api.signUpEmail({
+      body: {
+        name: "Joueur_1",
+        username: "Joueur_1",
+        email: "joueur@example.com",
+        password: PASSWORD,
+      },
+    });
+    expect(db.user).toHaveLength(1);
+    expect(db.user[0]).toMatchObject({ email: "joueur@example.com" });
+  });
+
+  it("inscrit un joueur puis le connecte par e-mail et par pseudo", async () => {
+    await auth.api.signUpEmail({
+      body: {
+        name: "Joueur_1",
+        username: "Joueur_1",
+        email: "joueur@example.com",
+        password: PASSWORD,
+      },
+    });
+
+    const byEmail = await auth.api.signInEmail({
+      body: { email: "joueur@example.com", password: PASSWORD },
+    });
+    expect(byEmail.token).toEqual(expect.any(String));
+    expect(byEmail.user.email).toBe("joueur@example.com");
+
+    // Pseudo tel que saisi : le plugin le passe en minuscules pour retrouver le compte.
+    const byUsername = await auth.api.signInUsername({
+      body: { username: "Joueur_1", password: PASSWORD },
+    });
+    expect(byUsername?.token).toEqual(expect.any(String));
+    expect(byUsername?.user.username).toBe("joueur_1");
+  });
+
+  it("refuse un e-mail invalide avec le message de signUpSchema", async () => {
+    const error = await catchAPIError(
+      auth.api.signUpEmail({
+        body: {
+          name: "Joueur_1",
+          username: "Joueur_1",
+          email: "joueur.example.com",
+          password: PASSWORD,
+        },
+      }),
+    );
+    expect(error.status).toBe("BAD_REQUEST");
+    expect(error.body?.message).toBe("Adresse email invalide");
+    expect(db.user).toHaveLength(0);
+  });
+
+  it("refuse un champ image et ne crée aucun utilisateur", async () => {
+    const error = await catchAPIError(
+      auth.api.signUpEmail({
+        body: {
+          name: "Joueur_1",
+          username: "Joueur_1",
+          email: "joueur@example.com",
+          password: PASSWORD,
+          image: "https://example.com/avatar.png",
+        },
+      }),
+    );
+    expect(error.status).toBe("BAD_REQUEST");
+    expect(error.body?.message).toBe("Inscription invalide");
+    expect(db.user).toHaveLength(0);
+  });
+
+  it("impose le pseudo validé comme nom et nom affiché", async () => {
+    await auth.api.signUpEmail({
+      body: {
+        name: "Autre",
+        displayUsername: "Cyril",
+        username: "Joueur_1",
+        email: "joueur@example.com",
+        password: PASSWORD,
+      },
+    });
+    expect(db.user).toHaveLength(1);
+    expect(db.user[0]).toMatchObject({
+      name: "Joueur_1",
+      displayUsername: "Joueur_1",
+      username: "joueur_1",
+    });
+  });
+
+  it.each([
+    ["trop court", "ab", "Un minimum de trois caractères est requis"],
+    [
+      "avec un accent",
+      "Joué",
+      "Le pseudo ne peut contenir que des lettres sans accent, des chiffres, des tirets et des tirets bas.",
+    ],
+  ])(
+    "refuse un pseudo %s avec le message de signUpSchema",
+    async (_description, username, message) => {
+      const error = await catchAPIError(
+        auth.api.signUpEmail({
+          body: { name: username, username, email: "joueur@example.com", password: PASSWORD },
+        }),
+      );
+      expect(error.status).toBe("BAD_REQUEST");
+      expect(error.body?.message).toBe(message);
+      expect(db.user).toHaveLength(0);
+    },
+  );
+
+  it("refuse un mot de passe trop court avec le message de signUpSchema", async () => {
+    const error = await catchAPIError(
+      auth.api.signUpEmail({
+        body: {
+          name: "Joueur_1",
+          username: "Joueur_1",
+          email: "joueur@example.com",
+          password: "court",
+        },
+      }),
+    );
+    expect(error.status).toBe("BAD_REQUEST");
+    expect(error.body?.message).toBe("Un minimum de 12 caractères est requis");
+    expect(db.user).toHaveLength(0);
+  });
+
+  it("refuse /update-user même avec une session valide", async () => {
+    const { headers: responseHeaders } = await auth.api.signUpEmail({
+      body: {
+        name: "Joueur_1",
+        username: "Joueur_1",
+        email: "joueur@example.com",
+        password: PASSWORD,
+      },
+      returnHeaders: true,
+    });
+    const headers = cookieHeadersFrom(responseHeaders);
+    // Vérifie que la session est bien reconnue : le refus ne vient pas d'un cookie absent.
+    const session = await auth.api.getSession({ headers });
+    expect(session?.user.username).toBe("joueur_1");
+
+    const error = await catchAPIError(auth.api.updateUser({ body: { name: "Nouveau" }, headers }));
+    expect(error.status).toBe("FORBIDDEN");
+    expect(error.body?.message).toBe("La modification du profil n'est pas disponible.");
+    expect(db.user[0]).toMatchObject({ name: "Joueur_1", displayUsername: "Joueur_1" });
+  });
+});

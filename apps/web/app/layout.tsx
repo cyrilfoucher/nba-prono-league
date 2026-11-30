@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { cookies } from "next/headers";
+import { unstable_rethrow } from "next/navigation";
 
+import { getCurrentUser, type CurrentUser } from "./accounts/session";
 import { AppShell } from "./components/AppShell";
 import "./globals.css";
 import { parseTheme, THEME_COOKIE_NAME, themeAttribute } from "./theme/theme";
@@ -17,6 +19,18 @@ export const metadata: Metadata = {
     "Pronostiquez les matchs NBA de la nuit entre amis, gagnez des points et comparez-vous dans vos ligues privées.",
 };
 
+// Une panne de la base ne doit pas casser tout le site : on affiche le menu visiteur.
+async function getCurrentUserOrNull(): Promise<CurrentUser | null> {
+  try {
+    return await getCurrentUser();
+  } catch (error) {
+    // headers() peut lever une erreur interne de Next, qu'il doit recevoir.
+    unstable_rethrow(error);
+    console.error("Lecture de la session impossible :", error);
+    return null;
+  }
+}
+
 export default async function RootLayout({
   children,
 }: Readonly<{
@@ -25,11 +39,14 @@ export default async function RootLayout({
   // Lire le cookie ici pose data-theme dès le HTML envoyé : aucun éclair de couleur.
   const cookieStore = await cookies();
   const theme = parseTheme(cookieStore.get(THEME_COOKIE_NAME)?.value);
+  const user = await getCurrentUserOrNull();
 
   return (
     <html lang="fr" className={geistSans.variable} data-theme={themeAttribute(theme)}>
       <body>
-        <AppShell initialTheme={theme}>{children}</AppShell>
+        <AppShell initialTheme={theme} user={user}>
+          {children}
+        </AppShell>
       </body>
     </html>
   );

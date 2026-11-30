@@ -11,9 +11,9 @@ interface ErrorPageProps {
 export default function ErrorPage({ reset }: ErrorPageProps) {
   return (
     <div className={styles.error} role="alert">
-      <h1 className={styles.title}>Les matchs ne peuvent pas être chargés</h1>
+      <h1 className={styles.title}>Cette page ne peut pas être chargée</h1>
       <p className={styles.message}>
-        Un problème est survenu de notre côté. Réessayez dans quelques instants.
+        Un problème est survenu de notre côté. Nouvel essai possible dans quelques instants.
       </p>
       <Button onClick={reset}>Réessayer</Button>
     </div>

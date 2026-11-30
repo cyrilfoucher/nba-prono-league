@@ -16,6 +16,7 @@ import {
   SIGN_UP_FIELDS,
   type SignUpFieldErrors,
 } from "./form-data";
+import { NEXT_PATH_PARAM, withNextPath } from "./redirect";
 
 const INITIAL_STATE: SignUpState = { values: { username: "", email: "" }, fieldErrors: {} };
 
@@ -24,7 +25,12 @@ const passwordMinLength = signUpSchema.shape.password.minLength;
 const passwordHint =
   passwordMinLength === null ? undefined : `${passwordMinLength} caractères minimum`;
 
-export function SignUpForm() {
+interface SignUpFormProps {
+  // Page à rouvrir après le succès, déjà vérifiée par getSafeRedirectPath.
+  nextPath: string;
+}
+
+export function SignUpForm({ nextPath }: SignUpFormProps) {
   const [state, formAction] = useActionState(signUp, INITIAL_STATE);
   const [clientErrors, setClientErrors] = useState<SignUpFieldErrors>({});
   const formRef = useRef<HTMLFormElement>(null);
@@ -62,6 +68,7 @@ export function SignUpForm() {
       className={styles.form}
     >
       <FormError message={showClientErrors ? undefined : state.formError} />
+      <input type="hidden" name={NEXT_PATH_PARAM} value={nextPath} />
       <TextField
         label="Pseudo"
         name="username"
@@ -91,7 +98,7 @@ export function SignUpForm() {
       <SubmitButton pendingLabel="Inscription…">S'inscrire</SubmitButton>
       <p className={styles.switch}>
         Déjà un compte ?{" "}
-        <Link href="/connexion" className={styles.link}>
+        <Link href={withNextPath("/connexion", nextPath)} className={styles.link}>
           Se connecter
         </Link>
       </p>

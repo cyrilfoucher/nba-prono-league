@@ -4,16 +4,17 @@ import { isAPIError } from "better-auth/api";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 
+import { readText } from "../components/form-data";
 import { auth } from "./auth";
 import { getSignInErrorMessage, getSignUpErrorMessage } from "./error-messages";
 import {
   getSignUpFieldErrors,
   hasErrors,
   readSignUpValues,
-  readText,
   type SignUpFieldErrors,
 } from "./form-data";
 import { DEVICE_COOKIE } from "./rate-limit";
+import { getSafeRedirectPath, NEXT_PATH_PARAM } from "./redirect";
 
 export interface SignUpState {
   // Valeurs remises dans le formulaire après une erreur (jamais le mot de passe).
@@ -70,7 +71,7 @@ export async function signUp(
     return { values: keptValues, fieldErrors: {}, formError: getSignUpErrorMessage(error) };
   }
   // redirect() lève une exception : il reste hors du try pour ne pas être attrapé.
-  redirect("/");
+  redirect(getSafeRedirectPath(readText(formData, NEXT_PATH_PARAM)));
 }
 
 export async function signIn(
@@ -101,7 +102,7 @@ export async function signIn(
     }
     return { identifier, formError: getSignInErrorMessage(error) };
   }
-  redirect("/");
+  redirect(getSafeRedirectPath(readText(formData, NEXT_PATH_PARAM)));
 }
 
 export async function signOut(): Promise<void> {

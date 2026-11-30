@@ -1,15 +1,15 @@
 import type { ReactNode } from "react";
 
-import { Card } from "../components/Card";
-import styles from "./AccountPage.module.css";
+import { Card } from "./Card";
+import styles from "./CenteredCardPage.module.css";
 
-interface AccountPageProps {
+interface CenteredCardPageProps {
   title: string;
   children: ReactNode;
 }
 
-// Mise en page commune aux pages d'inscription et de connexion.
-export function AccountPage({ title, children }: AccountPageProps) {
+// Mise en page étroite autour d'une carte : comptes, création et adhésion aux ligues.
+export function CenteredCardPage({ title, children }: CenteredCardPageProps) {
   return (
     <div className={styles.page}>
       <h1 className={styles.title}>{title}</h1>

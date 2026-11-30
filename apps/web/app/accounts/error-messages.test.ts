@@ -8,7 +8,17 @@ import {
   getSignInErrorMessage,
   getSignUpErrorMessage,
   INVALID_CREDENTIALS_MESSAGE,
+  TOO_MANY_ATTEMPTS_CODE,
 } from "./error-messages";
+
+const TOO_MANY_ATTEMPTS_MESSAGE = "Trop de tentatives. Nouvel essai possible dans 4 minutes.";
+
+function tooManyAttemptsError(): APIError {
+  return new APIError("TOO_MANY_REQUESTS", {
+    code: TOO_MANY_ATTEMPTS_CODE,
+    message: TOO_MANY_ATTEMPTS_MESSAGE,
+  });
+}
 
 const SIGN_UP_MESSAGES: [string, string][] = [
   ["USER_ALREADY_EXISTS", "Un compte existe déjà avec cet e-mail."],
@@ -68,6 +78,10 @@ describe("getSignUpErrorMessage", () => {
     const error = new APIError("TOO_MANY_REQUESTS", { message: "Too many requests" });
     expect(getSignUpErrorMessage(error)).toBe(DEFAULT_ERROR_MESSAGE);
   });
+
+  it("renvoie tel quel le message français de la limite des tentatives", () => {
+    expect(getSignUpErrorMessage(tooManyAttemptsError())).toBe(TOO_MANY_ATTEMPTS_MESSAGE);
+  });
 });
 
 describe("getSignInErrorMessage", () => {
@@ -86,6 +100,10 @@ describe("getSignInErrorMessage", () => {
   it("renvoie le message par défaut sans code", () => {
     const error = new APIError("TOO_MANY_REQUESTS", { message: "Too many requests" });
     expect(getSignInErrorMessage(error)).toBe(DEFAULT_ERROR_MESSAGE);
+  });
+
+  it("renvoie tel quel le message français de la limite des tentatives", () => {
+    expect(getSignInErrorMessage(tooManyAttemptsError())).toBe(TOO_MANY_ATTEMPTS_MESSAGE);
   });
 });
 

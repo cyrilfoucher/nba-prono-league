@@ -18,8 +18,13 @@ const db = vi.hoisted(() => {
   return { user, session, account, verification };
 });
 
+// Faux compteur de tentatives : chaque test décide de sa réponse.
+const consumeRateLimit = vi.hoisted(() =>
+  vi.fn<() => Promise<{ allowed: boolean; retryAfterSeconds: number }>>(),
+);
+
 // Le vrai client Prisma n'est jamais chargé : aucune connexion à Neon.
-vi.mock("@repo/db", () => ({ prisma: {} }));
+vi.mock("@repo/db", () => ({ prisma: {}, consumeRateLimit }));
 vi.mock("better-auth/adapters/prisma", async () => {
   const { memoryAdapter } = await import("better-auth/adapters/memory");
   return { prismaAdapter: () => memoryAdapter(db) };
@@ -59,6 +64,7 @@ describe("hook d'inscription de auth.ts", () => {
     for (const rows of Object.values(db)) {
       rows.length = 0;
     }
+    consumeRateLimit.mockReset().mockResolvedValue({ allowed: true, retryAfterSeconds: 0 });
   });
 
   it("inscrit un joueur valide", async () => {
@@ -185,6 +191,68 @@ describe("hook d'inscription de auth.ts", () => {
     expect(error.body?.message).toBe("Un minimum de 12 caractères est requis");
     expect(db.user).toHaveLength(0);
   });
+
+  it("refuse une inscription avec TOO_MANY_REQUESTS quand le compteur dit non, sans créer d'utilisateur", async () => {
+    consumeRateLimit.mockResolvedValue({ allowed: false, retryAfterSeconds: 240 });
+    // Inscription valide : le refus ne peut venir que de la limite des tentatives.
+    const error = await catchAPIError(
+      auth.api.signUpEmail({
+        body: {
+          name: "Joueur_1",
+          username: "Joueur_1",
+          email: "joueur@example.com",
+          password: PASSWORD,
+        },
+      }),
+    );
+    expect(error.status).toBe("TOO_MANY_REQUESTS");
+    expect(error.body?.message).toBe("Trop de tentatives. Nouvel essai possible dans 4 minutes.");
+    expect(consumeRateLimit).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.stringContaining(":sign-up"),
+      expect.any(Number),
+      expect.any(Number),
+    );
+    expect(db.user).toHaveLength(0);
+  });
+
+  it.each([
+    [
+      "e-mail",
+      () => auth.api.signInEmail({ body: { email: "joueur@example.com", password: PASSWORD } }),
+    ],
+    [
+      "pseudo",
+      () => auth.api.signInUsername({ body: { username: "Joueur_1", password: PASSWORD } }),
+    ],
+  ])(
+    "refuse une connexion par %s avec TOO_MANY_REQUESTS quand le compteur dit non, sans créer de session",
+    async (_description, signIn) => {
+      await auth.api.signUpEmail({
+        body: {
+          name: "Joueur_1",
+          username: "Joueur_1",
+          email: "joueur@example.com",
+          password: PASSWORD,
+        },
+      });
+      const sessionsAfterSignUp = db.session.length;
+      // Identifiants corrects : le refus ne peut venir que de la limite des tentatives.
+      consumeRateLimit.mockResolvedValue({ allowed: false, retryAfterSeconds: 240 });
+
+      const error = await catchAPIError(signIn());
+
+      expect(error.status).toBe("TOO_MANY_REQUESTS");
+      expect(error.body?.message).toBe("Trop de tentatives. Nouvel essai possible dans 4 minutes.");
+      expect(consumeRateLimit).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.stringMatching(/^rl:identifier:[0-9a-f]{64}:sign-in$/),
+        expect.any(Number),
+        expect.any(Number),
+      );
+      expect(db.session).toHaveLength(sessionsAfterSignUp);
+    },
+  );
 
   it("refuse /update-user même avec une session valide", async () => {
     const { headers: responseHeaders } = await auth.api.signUpEmail({

@@ -36,7 +36,19 @@ const CREDENTIALS_ERROR_CODES = new Set([
   "VALIDATION_ERROR",
 ]);
 
+// Distingue le refus de enforceRateLimit (rate-limit.ts), dont le message est déjà
+// en français, d'un autre 429.
+export const TOO_MANY_ATTEMPTS_CODE = "TOO_MANY_ATTEMPTS";
+
+function getTooManyRequestsMessage(error: APIError): string | undefined {
+  return error.body?.code === TOO_MANY_ATTEMPTS_CODE ? error.body.message : undefined;
+}
+
 export function getSignUpErrorMessage(error: APIError): string {
+  const tooManyRequests = getTooManyRequestsMessage(error);
+  if (tooManyRequests) {
+    return tooManyRequests;
+  }
   const code = error.body?.code;
   if (code !== undefined) {
     return SIGN_UP_MESSAGES[code] ?? DEFAULT_ERROR_MESSAGE;
@@ -50,6 +62,10 @@ export function getSignUpErrorMessage(error: APIError): string {
 }
 
 export function getSignInErrorMessage(error: APIError): string {
+  const tooManyRequests = getTooManyRequestsMessage(error);
+  if (tooManyRequests) {
+    return tooManyRequests;
+  }
   const code = error.body?.code;
   return code !== undefined && CREDENTIALS_ERROR_CODES.has(code)
     ? INVALID_CREDENTIALS_MESSAGE

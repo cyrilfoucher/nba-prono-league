@@ -6,6 +6,8 @@ import { APIError, createAuthMiddleware } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import { username } from "better-auth/plugins";
 
+import { enforceRateLimit, RATE_LIMITED_PATHS } from "./rate-limit";
+
 const INVALID_SIGN_UP_MESSAGE = "Inscription invalide";
 
 const { password: passwordSchema, username: usernameSchema } = signUpSchema.shape;
@@ -52,6 +54,16 @@ export const auth = betterAuth({
     minPasswordLength: requireLength(passwordSchema.minLength, "password"),
     maxPasswordLength: requireLength(passwordSchema.maxLength, "password"),
   },
+  rateLimit: {
+    // Explicite : sinon la limite n'est active qu'en production.
+    enabled: true,
+    storage: "database",
+    // Déjà limitées par enforceRateLimit dans le hook, qui couvre aussi les Server Actions.
+    customRules: Object.fromEntries(RATE_LIMITED_PATHS.map((path) => [path, false])),
+  },
+  advanced: {
+    ipAddress: { ipAddressHeaders: ["x-vercel-forwarded-for", "x-forwarded-for"] },
+  },
   hooks: {
     // Même validation que le formulaire, pour refuser une requête qui le contourne.
     before: createAuthMiddleware(async (ctx) => {
@@ -61,6 +73,8 @@ export const auth = betterAuth({
           message: "La modification du profil n'est pas disponible.",
         });
       }
+      // auth.api.* (Server Actions) ne passe pas par le limiteur intégré de Better Auth.
+      await enforceRateLimit(ctx);
       if (ctx.path !== "/sign-up/email") {
         return;
       }

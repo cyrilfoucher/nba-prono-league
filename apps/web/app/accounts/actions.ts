@@ -1,7 +1,7 @@
 "use server";
 
 import { isAPIError } from "better-auth/api";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { auth } from "./auth";
@@ -13,6 +13,7 @@ import {
   readText,
   type SignUpFieldErrors,
 } from "./form-data";
+import { DEVICE_COOKIE } from "./rate-limit";
 
 export interface SignUpState {
   // Valeurs remises dans le formulaire après une erreur (jamais le mot de passe).
@@ -24,6 +25,23 @@ export interface SignUpState {
 export interface SignInState {
   identifier: string;
   formError?: string;
+}
+
+const ONE_YEAR_IN_SECONDS = 365 * 24 * 60 * 60;
+
+// Identifie l'appareil pour la limite des tentatives (voir rate-limit.ts).
+async function ensureDeviceCookie(): Promise<void> {
+  const cookieStore = await cookies();
+  if (cookieStore.has(DEVICE_COOKIE)) {
+    return;
+  }
+  cookieStore.set(DEVICE_COOKIE, crypto.randomUUID(), {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: ONE_YEAR_IN_SECONDS,
+  });
 }
 
 export async function signUp(
@@ -38,6 +56,7 @@ export async function signUp(
   if (hasErrors(fieldErrors)) {
     return { values: keptValues, fieldErrors };
   }
+  await ensureDeviceCookie();
 
   try {
     await auth.api.signUpEmail({
@@ -60,6 +79,7 @@ export async function signIn(
 ): Promise<SignInState> {
   const identifier = readText(formData, "identifier").trim();
   const password = readText(formData, "password");
+  await ensureDeviceCookie();
 
   try {
     const requestHeaders = await headers();

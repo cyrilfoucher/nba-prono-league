@@ -168,3 +168,24 @@ export async function getLeagueForMember(
     })),
   };
 }
+
+export interface LeagueInvitation {
+  id: string;
+  name: string;
+  memberCount: number;
+}
+
+// Aperçu d'une ligue à partir de son code, pour la page d'invitation.
+export async function getLeagueByInviteCode(
+  db: PrismaClient,
+  rawInviteCode: string,
+): Promise<LeagueInvitation | null> {
+  const league = await db.league.findUnique({
+    where: { inviteCode: normalizeInviteCode(rawInviteCode) },
+    select: { id: true, name: true, _count: { select: { members: true } } },
+  });
+  if (!league) {
+    return null;
+  }
+  return { id: league.id, name: league.name, memberCount: league._count.members };
+}

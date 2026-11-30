@@ -107,3 +107,23 @@ model Verification {
   @@index([identifier])
   @@map("verification")
 }
+
+// Compteurs du limiteur intégré de Better Auth, qui purge lui-même cette table.
+model RateLimit {
+  id          String @id
+  key         String @unique
+  count       Int
+  lastRequest BigInt
+
+  @@map("rate_limit")
+}
+
+// Compteurs de tentatives de connexion et d'inscription (voir docs/decisions/0007).
+// Table séparée : le limiteur intégré purge rate_limit sans regarder les clés.
+model AuthAttempt {
+  key         String @id
+  count       Int
+  windowStart BigInt
+
+  @@map("auth_attempt")
+}

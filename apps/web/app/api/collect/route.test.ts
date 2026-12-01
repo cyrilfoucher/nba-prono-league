@@ -36,6 +36,7 @@ const atlDet: Game = {
   visitorTeam: { id: 9, name: "Detroit Pistons", abbreviation: "DET", conference: "East" },
   homeScore: 107,
   visitorScore: 97,
+  isNbaCupFinal: false,
 };
 
 const PERIOD_ERROR = {

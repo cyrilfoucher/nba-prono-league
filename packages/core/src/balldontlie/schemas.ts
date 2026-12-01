@@ -25,6 +25,7 @@ const gameSchema = z.object({
   visitor_team_score: z.number().nullable(),
   home_team: teamSchema,
   visitor_team: teamSchema,
+  ist_stage: z.string().nullish(),
 });
 
 export const gamesResponseSchema = z.object({

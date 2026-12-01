@@ -3,7 +3,7 @@ import localFont from "next/font/local";
 import { cookies } from "next/headers";
 import { unstable_rethrow } from "next/navigation";
 
-import { getCurrentUser, type CurrentUser } from "./accounts/session";
+import { getCurrentUser, toDisplayUser, type CurrentUser } from "./accounts/session";
 import { AppShell } from "./components/AppShell";
 import "./globals.css";
 import { parseTheme, THEME_COOKIE_NAME, themeAttribute } from "./theme/theme";
@@ -16,7 +16,7 @@ const geistSans = localFont({
 export const metadata: Metadata = {
   title: "PronoLeague",
   description:
-    "Pronostiquez les matchs NBA de la nuit entre amis, gagnez des points et comparez-vous dans vos ligues privées.",
+    "Pronostics des matchs NBA de la nuit entre amis : des points à gagner et des ligues privées pour se comparer.",
 };
 
 // Une panne de la base ne doit pas casser tout le site : on affiche le menu visiteur.
@@ -44,7 +44,7 @@ export default async function RootLayout({
   return (
     <html lang="fr" className={geistSans.variable} data-theme={themeAttribute(theme)}>
       <body>
-        <AppShell initialTheme={theme} user={user}>
+        <AppShell initialTheme={theme} user={user === null ? null : toDisplayUser(user)}>
           {children}
         </AppShell>
       </body>

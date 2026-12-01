@@ -3,7 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useCallback, useState, type ReactNode } from "react";
 
-import type { CurrentUser } from "../accounts/session";
+import type { DisplayUser } from "../accounts/session";
 import styles from "./AppShell.module.css";
 import type { Theme } from "../theme/theme";
 import { Footer } from "./Footer";
@@ -12,7 +12,7 @@ import { Header } from "./Header";
 interface AppShellProps {
   children: ReactNode;
   initialTheme: Theme;
-  user: CurrentUser | null;
+  user: DisplayUser | null;
 }
 
 // Garde l'état du menu au-dessus de l'en-tête, du contenu et du pied de page : quand

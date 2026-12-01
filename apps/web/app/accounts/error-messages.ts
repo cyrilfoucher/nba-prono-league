@@ -1,7 +1,7 @@
 import type { APIError } from "better-auth/api";
 
 export const DEFAULT_ERROR_MESSAGE =
-  "Un problème est survenu de notre côté. Réessayez dans quelques instants.";
+  "Un problème est survenu de notre côté. Nouvel essai possible dans quelques instants.";
 
 // Même message pour un compte inconnu ou un mauvais mot de passe : on ne révèle pas
 // si un compte existe.

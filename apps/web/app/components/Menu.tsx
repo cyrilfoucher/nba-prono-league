@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, type ComponentType, type CSSProperties, type SVGProps } from "react";
 
 import { AccountMenu } from "../accounts/AccountMenu";
-import type { CurrentUser } from "../accounts/session";
+import type { DisplayUser } from "../accounts/session";
 import type { Theme } from "../theme/theme";
 import { ThemeSwitcher } from "../theme/ThemeSwitcher";
 import { classNames } from "./class-names";
@@ -16,15 +16,21 @@ interface MenuItem {
   Icon: ComponentType<SVGProps<SVGSVGElement>>;
   // Rubrique pas encore disponible quand href est absent.
   href?: string;
+  // La rubrique reste marquée comme courante sur ses sous-pages (ex. /ligues/…).
+  includesSubpages?: boolean;
 }
 
 const MENU_ITEMS: MenuItem[] = [
   { label: "Matchs", Icon: GamesIcon, href: "/" },
-  { label: "Mes ligues", Icon: LeaguesIcon },
+  { label: "Mes ligues", Icon: LeaguesIcon, href: "/ligues", includesSubpages: true },
   { label: "Classement NBA", Icon: RankingsIcon, href: "/classement" },
   { label: "Mes pronos", Icon: PicksIcon },
   { label: "Profil", Icon: ProfileIcon },
 ];
+
+function isCurrentItem(currentPath: string, href: string, includesSubpages: boolean): boolean {
+  return currentPath === href || (includesSubpages && currentPath.startsWith(`${href}/`));
+}
 
 type ItemStyle = CSSProperties & Record<`--${string}`, number>;
 
@@ -33,7 +39,7 @@ interface MenuProps {
   open: boolean;
   currentPath: string;
   initialTheme: Theme;
-  user: CurrentUser | null;
+  user: DisplayUser | null;
   // Appelée après un clic sur un lien du menu ou une déconnexion.
   onNavigate: () => void;
 }
@@ -58,7 +64,7 @@ export function Menu({ id, open, currentPath, initialTheme, user, onNavigate }: 
       <AccountMenu user={user} signInLinkRef={signInLinkRef} onNavigate={onNavigate} />
       <nav aria-label="Menu principal" className={styles.nav}>
         <ul className={styles.list}>
-          {MENU_ITEMS.map(({ label, Icon, href }, index) => {
+          {MENU_ITEMS.map(({ label, Icon, href, includesSubpages = false }, index) => {
             const style: ItemStyle = { "--item-index": index };
             return (
               <li key={label} className={styles.item} style={style}>
@@ -73,7 +79,9 @@ export function Menu({ id, open, currentPath, initialTheme, user, onNavigate }: 
                     ref={index === 0 ? firstLinkRef : undefined}
                     href={href}
                     className={styles.entry}
-                    aria-current={currentPath === href ? "page" : undefined}
+                    aria-current={
+                      isCurrentItem(currentPath, href, includesSubpages) ? "page" : undefined
+                    }
                     onClick={onNavigate}
                   >
                     <Icon className={styles.icon} />

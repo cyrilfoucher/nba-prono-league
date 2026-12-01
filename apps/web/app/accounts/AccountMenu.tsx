@@ -5,10 +5,10 @@ import { Button } from "../components/Button";
 import { ProfileIcon } from "../components/icons";
 import { signOut } from "./actions";
 import styles from "./AccountMenu.module.css";
-import type { CurrentUser } from "./session";
+import type { DisplayUser } from "./session";
 
 interface AccountMenuProps {
-  user: CurrentUser | null;
+  user: DisplayUser | null;
   // Le menu s'en sert pour placer le focus sur « Connexion » à l'ouverture.
   signInLinkRef: Ref<HTMLAnchorElement>;
   // Ferme le menu quand on part vers la connexion ou qu'on se déconnecte.

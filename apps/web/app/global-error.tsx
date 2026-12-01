@@ -19,7 +19,7 @@ export default function GlobalError({ retry }: GlobalErrorProps) {
           <div className={styles.error} role="alert">
             <h1 className={styles.title}>Le site ne peut pas être chargé</h1>
             <p className={styles.message}>
-              Un problème est survenu de notre côté. Réessayez dans quelques instants.
+              Un problème est survenu de notre côté. Nouvel essai possible dans quelques instants.
             </p>
             <Button onClick={retry}>Réessayer</Button>
           </div>

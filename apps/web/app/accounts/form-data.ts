@@ -1,16 +1,12 @@
 import { signUpSchema, type SignUpInput } from "@repo/core";
 
+import { readText } from "../components/form-data";
+
 export type SignUpField = keyof SignUpInput;
 export type SignUpFieldErrors = Partial<Record<SignUpField, string>>;
 
 // Ordre des champs dans le formulaire.
 export const SIGN_UP_FIELDS: readonly SignUpField[] = ["username", "email", "password"];
-
-// Un champ absent ou un fichier envoyé à sa place devient une chaîne vide.
-export function readText(formData: FormData, name: string): string {
-  const value = formData.get(name);
-  return typeof value === "string" ? value : "";
-}
 
 // Le mot de passe n'est pas trimé : il est gardé tel quel, comme dans signUpSchema.
 export function readSignUpValues(formData: FormData): SignUpInput {

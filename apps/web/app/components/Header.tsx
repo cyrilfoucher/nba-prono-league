@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 
-import type { CurrentUser } from "../accounts/session";
+import type { DisplayUser } from "../accounts/session";
 import type { Theme } from "../theme/theme";
 import { MenuBall } from "./ball/MenuBall";
 import { Button } from "./Button";
@@ -17,7 +17,7 @@ interface HeaderProps {
   isMenuOpen: boolean;
   currentPath: string;
   initialTheme: Theme;
-  user: CurrentUser | null;
+  user: DisplayUser | null;
   onToggleMenu: () => void;
   onCloseMenu: () => void;
 }

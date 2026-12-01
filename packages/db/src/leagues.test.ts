@@ -1,0 +1,364 @@
+import { MAX_LEAGUE_MEMBERS } from "@repo/core";
+import { describe, expect, it, vi } from "vitest";
+
+import { Prisma, type PrismaClient } from "./generated/prisma/client";
+import {
+  createLeague,
+  getLeagueByInviteCode,
+  getLeagueForMember,
+  getLeaguesOfUser,
+  joinLeague,
+} from "./leagues";
+
+const CREATED_AT = new Date("2026-11-30T15:00:00.000Z");
+
+function uniqueViolation() {
+  return new Prisma.PrismaClientKnownRequestError("Unique constraint failed", {
+    code: "P2002",
+    clientVersion: "7.10.1",
+  });
+}
+
+describe("createLeague", () => {
+  function createFakeDb(create: (args: Prisma.LeagueCreateArgs) => Promise<unknown>) {
+    const leagueCreate = vi.fn(create);
+    // createLeague n'utilise que league.create : le reste de PrismaClient est inutile ici.
+    const db = { league: { create: leagueCreate } } as unknown as PrismaClient;
+    return { db, leagueCreate };
+  }
+
+  it("crée la ligue avec le nom nettoyé et inscrit le créateur comme membre", async () => {
+    const { db, leagueCreate } = createFakeDb((args) =>
+      Promise.resolve({ id: "league-1", inviteCode: args.data.inviteCode }),
+    );
+
+    const result = await createLeague(db, "user-1", { name: "  Les Dunkers  " });
+
+    expect(leagueCreate).toHaveBeenCalledOnce();
+    const data = leagueCreate.mock.calls[0]?.[0].data;
+    expect(data?.name).toBe("Les Dunkers");
+    expect(data?.creatorId).toBe("user-1");
+    expect(data?.members).toEqual({ create: { userId: "user-1" } });
+    expect(result).toEqual({ id: "league-1", inviteCode: data?.inviteCode });
+  });
+
+  it("refuse un nom invalide sans écrire en base", async () => {
+    const { db, leagueCreate } = createFakeDb(() => Promise.resolve({}));
+
+    await expect(createLeague(db, "user-1", { name: "ab" })).rejects.toThrow();
+    expect(leagueCreate).not.toHaveBeenCalled();
+  });
+
+  it("tire un nouveau code quand le premier est déjà pris", async () => {
+    let calls = 0;
+    const { db, leagueCreate } = createFakeDb((args) => {
+      calls++;
+      if (calls === 1) {
+        return Promise.reject(uniqueViolation());
+      }
+      return Promise.resolve({ id: "league-1", inviteCode: args.data.inviteCode });
+    });
+
+    const result = await createLeague(db, "user-1", { name: "Les Dunkers" });
+
+    expect(leagueCreate).toHaveBeenCalledTimes(2);
+    expect(result.id).toBe("league-1");
+  });
+
+  it("abandonne après 5 codes déjà pris", async () => {
+    const { db, leagueCreate } = createFakeDb(() => Promise.reject(uniqueViolation()));
+
+    await expect(createLeague(db, "user-1", { name: "Les Dunkers" })).rejects.toThrow(
+      "Aucun code d'invitation libre",
+    );
+    expect(leagueCreate).toHaveBeenCalledTimes(5);
+  });
+
+  it("propage les autres erreurs sans réessayer", async () => {
+    const { db, leagueCreate } = createFakeDb(() => Promise.reject(new Error("base injoignable")));
+
+    await expect(createLeague(db, "user-1", { name: "Les Dunkers" })).rejects.toThrow(
+      "base injoignable",
+    );
+    expect(leagueCreate).toHaveBeenCalledOnce();
+  });
+});
+
+describe("joinLeague", () => {
+  interface FakeJoinOptions {
+    leagueIds: string[];
+    memberCount?: number;
+    isAlreadyMember?: boolean;
+    createError?: Error;
+  }
+
+  function createFakeDb({
+    leagueIds,
+    memberCount = 3,
+    isAlreadyMember = false,
+    createError,
+  }: FakeJoinOptions) {
+    const queryRaw = vi.fn<
+      (strings: TemplateStringsArray, ...values: unknown[]) => Promise<{ id: string }[]>
+    >(() => Promise.resolve(leagueIds.map((id) => ({ id }))));
+    const count = vi.fn(() => Promise.resolve(memberCount));
+    const findUnique = vi.fn(() => Promise.resolve(isAlreadyMember ? { userId: "user-2" } : null));
+    const create = vi.fn<(args: Prisma.LeagueMemberCreateArgs) => Promise<unknown>>(() =>
+      createError ? Promise.reject(createError) : Promise.resolve({}),
+    );
+    const tx = { $queryRaw: queryRaw, leagueMember: { count, findUnique, create } };
+    const transaction = vi.fn((fn: (client: typeof tx) => Promise<unknown>) => fn(tx));
+    // joinLeague n'utilise que $transaction et, dedans, $queryRaw et leagueMember.
+    const db = { $transaction: transaction } as unknown as PrismaClient;
+    return { db, queryRaw, create, transaction };
+  }
+
+  it("ajoute le joueur à la ligue", async () => {
+    const { db, create } = createFakeDb({ leagueIds: ["league-1"] });
+
+    const result = await joinLeague(db, "user-2", "ABC234");
+
+    expect(result).toEqual({ ok: true, leagueId: "league-1" });
+    expect(create).toHaveBeenCalledWith({ data: { leagueId: "league-1", userId: "user-2" } });
+  });
+
+  it("verrouille la ligue avec FOR UPDATE et cherche le code normalisé", async () => {
+    const { db, queryRaw, transaction } = createFakeDb({ leagueIds: ["league-1"] });
+
+    await joinLeague(db, "user-2", " abc 234 ");
+
+    expect(transaction).toHaveBeenCalledOnce();
+    const [strings, ...values] = queryRaw.mock.calls[0] ?? [];
+    expect(strings?.join("?")).toContain("FOR UPDATE");
+    expect(values).toEqual(["ABC234"]);
+  });
+
+  it("signale un code qui ne correspond à aucune ligue", async () => {
+    const { db, create } = createFakeDb({ leagueIds: [] });
+
+    const result = await joinLeague(db, "user-2", "ZZZZZZ");
+
+    expect(result).toEqual({ ok: false, error: "league-not-found" });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("refuse un joueur déjà membre", async () => {
+    const { db, create } = createFakeDb({ leagueIds: ["league-1"], isAlreadyMember: true });
+
+    const result = await joinLeague(db, "user-2", "ABC234");
+
+    expect(result).toEqual({ ok: false, error: "already-member" });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("refuse l'adhésion quand la ligue est pleine", async () => {
+    const { db, create } = createFakeDb({
+      leagueIds: ["league-1"],
+      memberCount: MAX_LEAGUE_MEMBERS,
+    });
+
+    const result = await joinLeague(db, "user-2", "ABC234");
+
+    expect(result).toEqual({ ok: false, error: "league-full" });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("accepte le joueur qui prend la dernière place", async () => {
+    const { db } = createFakeDb({ leagueIds: ["league-1"], memberCount: MAX_LEAGUE_MEMBERS - 1 });
+
+    const result = await joinLeague(db, "user-2", "ABC234");
+
+    expect(result).toEqual({ ok: true, leagueId: "league-1" });
+  });
+
+  it("transforme une adhésion en double détectée par la base en already-member", async () => {
+    const { db } = createFakeDb({ leagueIds: ["league-1"], createError: uniqueViolation() });
+
+    const result = await joinLeague(db, "user-2", "ABC234");
+
+    expect(result).toEqual({ ok: false, error: "already-member" });
+  });
+
+  it("propage les autres erreurs", async () => {
+    const { db } = createFakeDb({
+      leagueIds: ["league-1"],
+      createError: new Error("base injoignable"),
+    });
+
+    await expect(joinLeague(db, "user-2", "ABC234")).rejects.toThrow("base injoignable");
+  });
+});
+
+describe("getLeaguesOfUser", () => {
+  function createFakeDb(rows: unknown[]) {
+    const findMany = vi.fn<(args: Prisma.LeagueFindManyArgs) => Promise<unknown[]>>(() =>
+      Promise.resolve(rows),
+    );
+    // getLeaguesOfUser n'utilise que league.findMany : le reste de PrismaClient est inutile ici.
+    const db = { league: { findMany } } as unknown as PrismaClient;
+    return { db, findMany };
+  }
+
+  it("liste les ligues du joueur avec leur nombre de membres", async () => {
+    const { db, findMany } = createFakeDb([
+      {
+        id: "league-1",
+        name: "Les Dunkers",
+        inviteCode: "ABC234",
+        creatorId: "user-1",
+        createdAt: CREATED_AT,
+        _count: { members: 4 },
+      },
+      {
+        id: "league-2",
+        name: "Bureau",
+        inviteCode: "XYZ789",
+        creatorId: "user-9",
+        createdAt: CREATED_AT,
+        _count: { members: 12 },
+      },
+    ]);
+
+    const result = await getLeaguesOfUser(db, "user-1");
+
+    expect(findMany.mock.calls[0]?.[0].where).toEqual({ members: { some: { userId: "user-1" } } });
+    expect(result).toEqual([
+      {
+        id: "league-1",
+        name: "Les Dunkers",
+        inviteCode: "ABC234",
+        createdAt: CREATED_AT,
+        isCreator: true,
+        memberCount: 4,
+      },
+      {
+        id: "league-2",
+        name: "Bureau",
+        inviteCode: "XYZ789",
+        createdAt: CREATED_AT,
+        isCreator: false,
+        memberCount: 12,
+      },
+    ]);
+  });
+
+  it("indique isCreator à false pour une ligue sans créateur", async () => {
+    const { db } = createFakeDb([
+      {
+        id: "league-1",
+        name: "Les Dunkers",
+        inviteCode: "ABC234",
+        creatorId: null,
+        createdAt: CREATED_AT,
+        _count: { members: 3 },
+      },
+    ]);
+
+    const result = await getLeaguesOfUser(db, "user-1");
+
+    expect(result[0]?.isCreator).toBe(false);
+  });
+});
+
+describe("getLeagueForMember", () => {
+  function createFakeDb(row: unknown) {
+    const findFirst = vi.fn<(args: Prisma.LeagueFindFirstArgs) => Promise<unknown>>(() =>
+      Promise.resolve(row),
+    );
+    // getLeagueForMember n'utilise que league.findFirst : le reste de PrismaClient est inutile ici.
+    const db = { league: { findFirst } } as unknown as PrismaClient;
+    return { db, findFirst };
+  }
+
+  function leagueRow(creatorId: string | null) {
+    return {
+      id: "league-1",
+      name: "Les Dunkers",
+      inviteCode: "ABC234",
+      creatorId,
+      createdAt: CREATED_AT,
+      members: [
+        {
+          joinedAt: CREATED_AT,
+          user: { id: "user-1", name: "cyril", username: "cyril", displayUsername: "Cyril" },
+        },
+        {
+          joinedAt: CREATED_AT,
+          user: { id: "user-2", name: "marie", username: null, displayUsername: null },
+        },
+      ],
+    };
+  }
+
+  it("renvoie la ligue et ses membres à un membre", async () => {
+    const { db, findFirst } = createFakeDb(leagueRow("user-1"));
+
+    const result = await getLeagueForMember(db, "league-1", "user-2");
+
+    expect(findFirst.mock.calls[0]?.[0].where).toEqual({
+      id: "league-1",
+      members: { some: { userId: "user-2" } },
+    });
+    expect(result).toEqual({
+      id: "league-1",
+      name: "Les Dunkers",
+      inviteCode: "ABC234",
+      createdAt: CREATED_AT,
+      members: [
+        { id: "user-1", username: "Cyril", joinedAt: CREATED_AT, isCreator: true },
+        { id: "user-2", username: "marie", joinedAt: CREATED_AT, isCreator: false },
+      ],
+    });
+  });
+
+  it("renvoie null à un non-membre ou pour une ligue inconnue", async () => {
+    const { db } = createFakeDb(null);
+
+    const result = await getLeagueForMember(db, "league-1", "user-3");
+
+    expect(result).toBeNull();
+  });
+
+  it("indique isCreator à false pour tous les membres d'une ligue sans créateur", async () => {
+    const { db } = createFakeDb(leagueRow(null));
+
+    const result = await getLeagueForMember(db, "league-1", "user-2");
+
+    expect(result?.members.map((member) => member.isCreator)).toEqual([false, false]);
+  });
+});
+
+describe("getLeagueByInviteCode", () => {
+  function createFakeDb(row: unknown) {
+    const findUnique = vi.fn<(args: Prisma.LeagueFindUniqueArgs) => Promise<unknown>>(() =>
+      Promise.resolve(row),
+    );
+    // getLeagueByInviteCode n'utilise que league.findUnique : le reste de PrismaClient est inutile ici.
+    const db = { league: { findUnique } } as unknown as PrismaClient;
+    return { db, findUnique };
+  }
+
+  it("renvoie le nom et le nombre de membres de la ligue", async () => {
+    const { db } = createFakeDb({ id: "league-1", name: "Les Dunkers", _count: { members: 7 } });
+
+    const result = await getLeagueByInviteCode(db, "ABC234");
+
+    expect(result).toEqual({ id: "league-1", name: "Les Dunkers", memberCount: 7 });
+  });
+
+  it("cherche le code normalisé", async () => {
+    const { db, findUnique } = createFakeDb(null);
+
+    await getLeagueByInviteCode(db, " abc 234 ");
+
+    expect(findUnique.mock.calls[0]?.[0].where).toEqual({ inviteCode: "ABC234" });
+  });
+
+  it("renvoie null pour un code inconnu", async () => {
+    const { db } = createFakeDb(null);
+
+    const result = await getLeagueByInviteCode(db, "ZZZZZZ");
+
+    expect(result).toBeNull();
+  });
+});

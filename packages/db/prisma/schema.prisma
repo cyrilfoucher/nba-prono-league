@@ -45,18 +45,20 @@ model Game {
 
 // Tables de Better Auth (voir docs/decisions/0006). Les noms de champs sont ceux attendus par Better Auth.
 model User {
-  id              String    @id
-  name            String
-  email           String    @unique
-  emailVerified   Boolean   @default(false)
-  image           String?
-  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
+  id                String         @id
+  name              String
+  email             String         @unique
+  emailVerified     Boolean        @default(false)
+  image             String?
+  createdAt         DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime       @updatedAt @db.Timestamptz(3)
   // Plugin username : pseudo en minuscules (unique) et forme saisie.
-  username        String?   @unique
-  displayUsername String?
-  sessions        Session[]
-  accounts        Account[]
+  username          String?        @unique
+  displayUsername   String?
+  sessions          Session[]
+  accounts          Account[]
+  createdLeagues    League[]       @relation("LeagueCreator")
+  leagueMemberships LeagueMember[]
 
   @@map("user")
 }
@@ -126,4 +128,30 @@ model AuthAttempt {
   windowStart BigInt
 
   @@map("auth_attempt")
+}
+
+// Ligues privées. Si le créateur supprime son compte, la ligue reste sans créateur.
+model League {
+  id         String         @id @default(cuid())
+  name       String
+  inviteCode String         @unique
+  creatorId  String?
+  creator    User?          @relation("LeagueCreator", fields: [creatorId], references: [id], onDelete: SetNull)
+  createdAt  DateTime       @default(now()) @db.Timestamptz(3)
+  members    LeagueMember[]
+
+  @@index([creatorId])
+  @@map("league")
+}
+
+model LeagueMember {
+  leagueId String
+  league   League   @relation(fields: [leagueId], references: [id], onDelete: Cascade)
+  userId   String
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  joinedAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([leagueId, userId])
+  @@index([userId])
+  @@map("league_member")
 }

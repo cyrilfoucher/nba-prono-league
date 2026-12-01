@@ -6,10 +6,16 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Prisma, PrismaClient } from "./generated/prisma/client";
 import { getFinalGamesOfSeason, getGamesOfDay, saveGames } from "./games";
 
-const rawFixture = readFileSync(
-  new URL("../../core/src/balldontlie/fixtures/games-2026-11-22.json", import.meta.url),
-  "utf8",
-);
+function readFixture(name: string): string {
+  return readFileSync(
+    new URL(`../../core/src/balldontlie/fixtures/${name}`, import.meta.url),
+    "utf8",
+  );
+}
+
+const rawFixture = readFixture("games-2026-11-22.json");
+// Un seul match : NYK 124 - 113 SAS, finale de la NBA Cup.
+const rawCupFinalFixture = readFixture("games-2025-12-16.json");
 
 function createFakeDb() {
   const teamUpsert = vi.fn<(args: Prisma.TeamUpsertArgs) => Promise<unknown>>(() =>
@@ -42,15 +48,24 @@ function createFakeReadDb(rows: Game[]) {
 }
 
 let games: Game[];
+let cupFinalGames: Game[];
+
+async function loadGames(raw: string, date: string): Promise<Game[]> {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => Promise.resolve(new Response(raw, { status: 200 }))),
+  );
+  try {
+    return await fetchGamesByDates([date], "test-api-key");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+}
 
 beforeAll(async () => {
   // On passe par la vraie fonction de core, avec un fetch simulé qui renvoie la fixture.
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(() => Promise.resolve(new Response(rawFixture, { status: 200 }))),
-  );
-  games = await fetchGamesByDates(["2026-11-22"], "test-api-key");
-  vi.unstubAllGlobals();
+  games = await loadGames(rawFixture, "2026-11-22");
+  cupFinalGames = await loadGames(rawCupFinalFixture, "2025-12-16");
 });
 
 describe("saveGames", () => {
@@ -156,14 +171,66 @@ describe("saveGames", () => {
         visitorTeamId: 9,
         homeScore: 107,
         visitorScore: 97,
+        isNbaCupFinal: false,
       },
       update: {
         startsAt: new Date("2026-11-22T20:30:00.000Z"),
         status: "final",
         homeScore: 107,
         visitorScore: 97,
+        isNbaCupFinal: false,
       },
     });
+  });
+
+  it("passe isNbaCupFinal à true dans create et dans update pour la finale de la NBA Cup", async () => {
+    const { db, gameUpsert } = createFakeDb();
+
+    await saveGames(db, cupFinalGames);
+
+    expect(gameUpsert).toHaveBeenCalledTimes(1);
+    expect(gameUpsert).toHaveBeenCalledWith({
+      where: { id: 20377171 },
+      create: {
+        id: 20377171,
+        startsAt: new Date("2025-12-17T01:30:00.000Z"),
+        status: "final",
+        homeTeamId: 20,
+        visitorTeamId: 27,
+        homeScore: 124,
+        visitorScore: 113,
+        isNbaCupFinal: true,
+      },
+      update: {
+        startsAt: new Date("2025-12-17T01:30:00.000Z"),
+        status: "final",
+        homeScore: 124,
+        visitorScore: 113,
+        isNbaCupFinal: true,
+      },
+    });
+  });
+
+  it("passe isNbaCupFinal à false dans create et dans update pour les 7 matchs du 22/11/2026", async () => {
+    const { db, gameUpsert } = createFakeDb();
+
+    await saveGames(db, games);
+
+    expect(gameUpsert).toHaveBeenCalledTimes(7);
+    for (const [args] of gameUpsert.mock.calls) {
+      expect(args.create.isNbaCupFinal).toBe(false);
+      expect(args.update.isNbaCupFinal).toBe(false);
+    }
+  });
+
+  it("garde isNbaCupFinal propre à chaque match dans une liste mélangée", async () => {
+    const { db, gameUpsert } = createFakeDb();
+
+    await saveGames(db, [...games, ...cupFinalGames]);
+
+    const flags = gameUpsert.mock.calls.map(([args]) => [args.where.id, args.create.isNbaCupFinal]);
+    expect(flags.filter(([, isFinal]) => isFinal === true)).toEqual([[20377171, true]]);
+    expect(flags).toHaveLength(8);
   });
 
   it("renvoie 0 et n'appelle pas la base pour une liste vide", async () => {

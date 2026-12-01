@@ -7,7 +7,8 @@ import {
   type LeagueInput,
 } from "@repo/core";
 
-import { Prisma, type PrismaClient } from "./generated/prisma/client";
+import type { PrismaClient } from "./generated/prisma/client";
+import { isUniqueViolation } from "./prisma-errors";
 
 const MAX_INVITE_CODE_ATTEMPTS = 5;
 
@@ -37,10 +38,6 @@ export interface LeagueDetail {
 
 export type JoinLeagueResult =
   { ok: true; leagueId: string } | { ok: false; error: JoinLeagueError | "league-not-found" };
-
-function isUniqueViolation(error: unknown): boolean {
-  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
-}
 
 // Une ligue dont le créateur a supprimé son compte n'a plus de créateur : personne ne l'est.
 function isLeagueCreator(creatorId: string | null, userId: string): boolean {

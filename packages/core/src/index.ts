@@ -23,3 +23,4 @@ export {
   normalizeInviteCode,
 } from "./leagues/invite-code";
 export { getJoinLeagueError, MAX_LEAGUE_MEMBERS, type JoinLeagueError } from "./leagues/membership";
+export { getPredictionResult, isPredictionOpen, type PredictionResult } from "./predictions/rules";

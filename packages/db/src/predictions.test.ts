@@ -1,7 +1,8 @@
+import { getParisDayRange, SEASON_START } from "@repo/core";
 import { describe, expect, it, vi } from "vitest";
 
 import { Prisma, type PrismaClient } from "./generated/prisma/client";
-import { getPredictionsOfUser, savePrediction } from "./predictions";
+import { getFinalPredictionsOfUsers, getPredictionsOfUser, savePrediction } from "./predictions";
 
 const STARTS_AT = new Date("2026-12-02T01:00:00.000Z");
 const BEFORE_KICKOFF = new Date("2026-12-01T20:00:00.000Z");
@@ -152,5 +153,60 @@ describe("getPredictionsOfUser", () => {
       where: { userId: "user-1", gameId: { in: [42, 43] } },
       select: { gameId: true, pick: true, createdAt: true, updatedAt: true },
     });
+  });
+});
+
+describe("getFinalPredictionsOfUsers", () => {
+  const FINAL_GAME = {
+    id: 42,
+    status: "final",
+    startsAt: STARTS_AT,
+    homeScore: 110,
+    visitorScore: 102,
+  };
+
+  function createFakeDb(rows: unknown[] = []) {
+    const predictionFindMany = vi.fn<(args: Prisma.PredictionFindManyArgs) => Promise<unknown>>(
+      () => Promise.resolve(rows),
+    );
+    // getFinalPredictionsOfUsers n'utilise que prediction.findMany : le reste est inutile ici.
+    const db = { prediction: { findMany: predictionFindMany } } as unknown as PrismaClient;
+    return { db, predictionFindMany };
+  }
+
+  it("ne lit que les pronostics des joueurs demandés, sur des matchs terminés de la saison", async () => {
+    const { db, predictionFindMany } = createFakeDb();
+
+    await getFinalPredictionsOfUsers(db, ["user-1", "user-2"]);
+
+    expect(predictionFindMany).toHaveBeenCalledOnce();
+    expect(predictionFindMany.mock.calls[0]?.[0].where).toEqual({
+      userId: { in: ["user-1", "user-2"] },
+      game: { status: "final", startsAt: { gte: getParisDayRange(SEASON_START).start } },
+    });
+  });
+
+  it("sépare les pronostics et les matchs, chaque match une seule fois", async () => {
+    const { db } = createFakeDb([
+      { userId: "user-1", gameId: 42, pick: "home", game: FINAL_GAME },
+      { userId: "user-2", gameId: 42, pick: "visitor", game: FINAL_GAME },
+    ]);
+
+    const result = await getFinalPredictionsOfUsers(db, ["user-1", "user-2"]);
+
+    expect(result).toEqual({
+      predictions: [
+        { userId: "user-1", gameId: 42, pick: "home" },
+        { userId: "user-2", gameId: 42, pick: "visitor" },
+      ],
+      games: [FINAL_GAME],
+    });
+  });
+
+  it("renvoie des listes vides sans interroger la base quand il n'y a aucun joueur", async () => {
+    const { db, predictionFindMany } = createFakeDb();
+
+    expect(await getFinalPredictionsOfUsers(db, [])).toEqual({ predictions: [], games: [] });
+    expect(predictionFindMany).not.toHaveBeenCalled();
   });
 });

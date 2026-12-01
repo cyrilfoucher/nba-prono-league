@@ -1,0 +1,7 @@
+.link {
+  align-self: flex-start;
+  color: var(--color-accent-text);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+  text-decoration: underline;
+}

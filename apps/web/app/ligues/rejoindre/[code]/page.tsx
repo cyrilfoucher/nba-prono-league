@@ -11,6 +11,7 @@ import { formatMemberCount } from "../../format";
 import { decodeInviteCodeParam } from "../../invite-code-param";
 import { JoinErrorMessage } from "../../JoinErrorMessage";
 import { JoinLeagueForm } from "../../JoinLeagueForm";
+import { MyLeaguesLink } from "../../MyLeaguesLink";
 import { consumeJoinLeagueAttemptOncePerRender } from "../../rate-limit";
 import styles from "./page.module.css";
 
@@ -24,7 +25,7 @@ interface InvitationPageProps {
 
 function UnknownInvitation() {
   return (
-    <CenteredCardPage title="Rejoindre une ligue">
+    <CenteredCardPage title="Rejoindre une ligue" backLink={<MyLeaguesLink />}>
       <div className={styles.content}>
         <JoinErrorMessage error="league-not-found" />
         <Button href="/ligues/rejoindre" variant="secondary">
@@ -51,7 +52,7 @@ export default async function InvitationPage({ params }: InvitationPageProps) {
   const tooManyAttemptsMessage = await consumeJoinLeagueAttemptOncePerRender(user.id);
   if (tooManyAttemptsMessage !== null) {
     return (
-      <CenteredCardPage title="Rejoindre une ligue">
+      <CenteredCardPage title="Rejoindre une ligue" backLink={<MyLeaguesLink />}>
         <FormError message={tooManyAttemptsMessage} />
       </CenteredCardPage>
     );
@@ -66,7 +67,7 @@ export default async function InvitationPage({ params }: InvitationPageProps) {
   const joinError = getJoinLeagueError(invitation.memberCount, isMember);
 
   return (
-    <CenteredCardPage title="Rejoindre une ligue">
+    <CenteredCardPage title="Rejoindre une ligue" backLink={<MyLeaguesLink />}>
       <div className={styles.content}>
         <div>
           <p className={styles.question}>Rejoindre la ligue « {invitation.name} » ?</p>

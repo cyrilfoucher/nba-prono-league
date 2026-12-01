@@ -34,13 +34,13 @@ export default async function StandingsPage({ searchParams }: StandingsPageProps
           className={classNames(styles.tab, isLeague && styles.tabActive)}
           aria-current={isLeague ? "page" : undefined}
         >
-          Ligue
+          Toute la NBA
         </Link>
       </nav>
       {isLeague ? (
         <StandingsTable
           id="ligue"
-          title="Toute la ligue"
+          title="Toute la NBA"
           color="var(--color-accent)"
           standings={getStandings(games)}
           showZones={false}

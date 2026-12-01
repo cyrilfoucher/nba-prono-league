@@ -1,4 +1,11 @@
-import { isPredictionOpen, type GameSide } from "@repo/core";
+import {
+  getParisDayRange,
+  isPredictionOpen,
+  SEASON_START,
+  type GameSide,
+  type RankingGame,
+  type RankingPrediction,
+} from "@repo/core";
 
 import type { PrismaClient } from "./generated/prisma/client";
 import { isUniqueViolation } from "./prisma-errors";
@@ -70,4 +77,40 @@ export async function getPredictionsOfUser(
     where: { userId, gameId: { in: gameIds } },
     select: { gameId: true, pick: true, createdAt: true, updatedAt: true },
   });
+}
+
+export interface FinalPredictions {
+  predictions: RankingPrediction[];
+  games: RankingGame[];
+}
+
+// Pronostics des joueurs sur les matchs terminés de la saison en cours, avec ces matchs, en une
+// seule requête : les pronostics sur les matchs à venir ne quittent jamais la base.
+export async function getFinalPredictionsOfUsers(
+  db: PrismaClient,
+  userIds: string[],
+): Promise<FinalPredictions> {
+  if (userIds.length === 0) {
+    return { predictions: [], games: [] };
+  }
+  const { start } = getParisDayRange(SEASON_START);
+  const rows = await db.prediction.findMany({
+    where: { userId: { in: userIds }, game: { status: "final", startsAt: { gte: start } } },
+    select: {
+      userId: true,
+      gameId: true,
+      pick: true,
+      game: {
+        select: { id: true, status: true, startsAt: true, homeScore: true, visitorScore: true },
+      },
+    },
+  });
+
+  const games = new Map<number, RankingGame>();
+  const predictions: RankingPrediction[] = [];
+  for (const { game, ...prediction } of rows) {
+    games.set(game.id, game);
+    predictions.push(prediction);
+  }
+  return { predictions, games: [...games.values()] };
 }

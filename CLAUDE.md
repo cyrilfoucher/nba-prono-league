@@ -38,10 +38,9 @@ On ne code que la version en cours. Pas de fonctionnalité « au cas où ».
 
 ## Règles du jeu
 
-- Pour chaque match, un joueur choisit le **vainqueur** et un **écart** parmi trois
-  tranches : 1 à 5 points, 6 à 10 points, 11 points et plus.
-- Barème : bon vainqueur = **1 point**. Bon vainqueur et bon écart = **1 + 2 points
-  de bonus**. Mauvais vainqueur = 0 point, même si l'écart est juste.
+- Pour chaque match, un joueur choisit le **vainqueur** (équipe à domicile ou à
+  l'extérieur).
+- Barème : bon vainqueur = **1 point**, mauvais vainqueur = 0 point.
 - **Un seul pronostic par match et par joueur.** Il compte dans toutes ses ligues.
 - Un pronostic est modifiable jusqu'au coup d'envoi, puis **verrouillé**.
 - Les pronostics des autres membres d'une ligue ne sont visibles qu'après le coup

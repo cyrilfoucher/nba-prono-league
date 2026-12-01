@@ -24,3 +24,10 @@ export {
 } from "./leagues/invite-code";
 export { getJoinLeagueError, MAX_LEAGUE_MEMBERS, type JoinLeagueError } from "./leagues/membership";
 export { getPredictionResult, isPredictionOpen, type PredictionResult } from "./predictions/rules";
+export {
+  getLeagueRanking,
+  type RankingEntry,
+  type RankingGame,
+  type RankingMember,
+  type RankingPrediction,
+} from "./predictions/ranking";

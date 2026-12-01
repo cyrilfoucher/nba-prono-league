@@ -1,0 +1,92 @@
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.table th,
+.table td {
+  padding: var(--space-2) var(--space-1);
+  vertical-align: middle;
+}
+
+.table thead th {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.table thead [title] {
+  cursor: help;
+}
+
+.table tbody tr + tr {
+  border-top: 1px solid var(--color-border);
+}
+
+/* Ligne du joueur connecté : liseré orange et texte en gras, pas seulement une couleur. */
+.table tbody tr.currentUser {
+  background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  box-shadow: inset 3px 0 0 var(--color-accent);
+  font-weight: var(--font-weight-bold);
+}
+
+.number {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.table .number {
+  padding-left: var(--space-4);
+}
+
+/* max-width: 0 laisse la colonne prendre la place restante sans élargir le tableau. */
+.player {
+  width: 100%;
+  max-width: 0;
+  text-align: left;
+}
+
+.playerContent {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.username {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-medium);
+}
+
+.currentUser .username {
+  font-weight: var(--font-weight-bold);
+}
+
+.points {
+  font-weight: var(--font-weight-bold);
+}
+
+.muted {
+  color: var(--color-text-muted);
+}
+
+.legend {
+  padding: var(--space-3) var(--space-1) 0;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+@media (max-width: 479px) {
+  .table .number {
+    padding-left: var(--space-2);
+  }
+
+  .username {
+    font-size: var(--font-size-sm);
+  }
+}

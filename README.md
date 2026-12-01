@@ -1,6 +1,6 @@
 # NBA Prono League
 
-Pronostics NBA entre amis. Chaque joueur pronostique le vainqueur et l'écart des matchs
+Pronostics NBA entre amis. Chaque joueur pronostique le vainqueur des matchs
 de la nuit, marque des points et se compare aux autres dans des ligues privées. Les
 matchs et les résultats sont réels (API BALLDONTLIE).
 

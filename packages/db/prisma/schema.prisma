@@ -22,6 +22,11 @@ enum Conference {
   West
 }
 
+enum GameSide {
+  home
+  visitor
+}
+
 model Team {
   id           Int        @id
   name         String
@@ -32,16 +37,17 @@ model Team {
 }
 
 model Game {
-  id            Int        @id
-  startsAt      DateTime   @db.Timestamptz(3)
+  id            Int          @id
+  startsAt      DateTime     @db.Timestamptz(3)
   status        GameStatus
   homeTeamId    Int
-  homeTeam      Team       @relation("HomeTeam", fields: [homeTeamId], references: [id])
+  homeTeam      Team         @relation("HomeTeam", fields: [homeTeamId], references: [id])
   visitorTeamId Int
-  visitorTeam   Team       @relation("VisitorTeam", fields: [visitorTeamId], references: [id])
+  visitorTeam   Team         @relation("VisitorTeam", fields: [visitorTeamId], references: [id])
   homeScore     Int?
   visitorScore  Int?
-  isNbaCupFinal Boolean    @default(false)
+  isNbaCupFinal Boolean      @default(false)
+  predictions   Prediction[]
 }
 
 // Tables de Better Auth (voir docs/decisions/0006). Les noms de champs sont ceux attendus par Better Auth.
@@ -60,6 +66,7 @@ model User {
   accounts          Account[]
   createdLeagues    League[]       @relation("LeagueCreator")
   leagueMemberships LeagueMember[]
+  predictions       Prediction[]
 
   @@map("user")
 }
@@ -155,4 +162,20 @@ model LeagueMember {
   @@id([leagueId, userId])
   @@index([userId])
   @@map("league_member")
+}
+
+// Un seul pronostic par joueur et par match ; supprimé avec le compte du joueur.
+model Prediction {
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  gameId    Int
+  game      Game      @relation(fields: [gameId], references: [id])
+  pick      GameSide
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  // Vide tant que le joueur n'a pas changé son pronostic.
+  updatedAt DateTime? @db.Timestamptz(3)
+
+  @@id([userId, gameId])
+  @@index([gameId])
+  @@map("prediction")
 }

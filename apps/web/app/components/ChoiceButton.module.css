@@ -1,0 +1,32 @@
+/* Deux classes : l'emporte sur .secondary de Button quel que soit l'ordre des feuilles. */
+.choice.selected {
+  background: color-mix(in srgb, var(--color-accent) 14%, var(--color-surface));
+  border-color: var(--color-accent);
+  color: var(--color-accent-text);
+  font-weight: var(--font-weight-bold);
+}
+
+/* Button met tout en gras : un choix non retenu s'allège pour que le gras distingue le choix. */
+.choice:not(.selected) {
+  font-weight: var(--font-weight-regular);
+}
+
+.check {
+  flex-shrink: 0;
+  width: 1em;
+  height: 1em;
+  stroke-width: 3;
+}
+
+.choice:disabled {
+  cursor: not-allowed;
+  transform: none;
+}
+
+.choice:disabled:not(.selected) {
+  color: var(--color-text-muted);
+}
+
+.choice:disabled:hover:not(.selected) {
+  border-color: var(--color-border);
+}

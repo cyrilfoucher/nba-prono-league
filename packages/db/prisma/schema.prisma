@@ -41,6 +41,7 @@ model Game {
   visitorTeam   Team       @relation("VisitorTeam", fields: [visitorTeamId], references: [id])
   homeScore     Int?
   visitorScore  Int?
+  isNbaCupFinal Boolean    @default(false)
 }
 
 // Tables de Better Auth (voir docs/decisions/0006). Les noms de champs sont ceux attendus par Better Auth.

@@ -40,12 +40,14 @@ export async function saveGames(db: PrismaClient, games: Game[]): Promise<number
         visitorTeamId: game.visitorTeam.id,
         homeScore: game.homeScore,
         visitorScore: game.visitorScore,
+        isNbaCupFinal: game.isNbaCupFinal,
       },
       update: {
         startsAt: game.startsAt,
         status: game.status,
         homeScore: game.homeScore,
         visitorScore: game.visitorScore,
+        isNbaCupFinal: game.isNbaCupFinal,
       },
     });
   }

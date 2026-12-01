@@ -17,4 +17,5 @@ export interface Game {
   visitorTeam: Team;
   homeScore: number | null;
   visitorScore: number | null;
+  isNbaCupFinal: boolean;
 }

@@ -1,6 +1,8 @@
 import type { Game, GameStatus, Team } from "../games/types";
 import type { BallDontLieGame } from "./schemas";
 
+const NBA_CUP_FINAL_STAGE = "Championship";
+
 function toGameStatus(state: BallDontLieGame["status_state"]): GameStatus {
   switch (state) {
     case "scheduled":
@@ -40,5 +42,6 @@ export function toGame(apiGame: BallDontLieGame): Game {
     visitorTeam: toTeam(apiGame.visitor_team),
     homeScore: hasStarted ? apiGame.home_team_score : null,
     visitorScore: hasStarted ? apiGame.visitor_team_score : null,
+    isNbaCupFinal: apiGame.ist_stage === NBA_CUP_FINAL_STAGE,
   };
 }

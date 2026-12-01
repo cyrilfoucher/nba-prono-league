@@ -5,14 +5,17 @@ import { toGame } from "../balldontlie/to-game";
 import { getStandings, type Standing } from "./standings";
 import type { Game, GameStatus, Team } from "./types";
 
-const fixture = gamesResponseSchema.parse(
-  JSON.parse(
-    readFileSync(new URL("../balldontlie/fixtures/games-2026-11-22.json", import.meta.url), "utf8"),
-  ),
-);
+function readFixtureGames(name: string): Game[] {
+  const fixture = gamesResponseSchema.parse(
+    JSON.parse(readFileSync(new URL(`../balldontlie/fixtures/${name}`, import.meta.url), "utf8")),
+  );
+  return fixture.data.map(toGame);
+}
 
 // Les 7 matchs réels du 22/11/2026, tous terminés.
-const fixtureGames: Game[] = fixture.data.map(toGame);
+const fixtureGames: Game[] = readFixtureGames("games-2026-11-22.json");
+// Finale réelle de la NBA Cup du 16/12/2025 : NYK 124 - 113 SAS.
+const cupFinalGames: Game[] = readFixtureGames("games-2025-12-16.json");
 
 function gameById(id: number): Game {
   const game = fixtureGames.find((g) => g.id === id);
@@ -50,6 +53,7 @@ function derived(
     homeScore,
     visitorScore,
     status,
+    isNbaCupFinal: false,
   };
 }
 
@@ -364,5 +368,44 @@ describe("getStandings", () => {
     expect(getStandings([], "East")).toEqual([]);
     expect(getStandings([], "West")).toEqual([]);
     expect(getStandings([])).toEqual([]);
+  });
+
+  describe("finale de la NBA Cup", () => {
+    it("ne produit aucune ligne pour la finale seule", () => {
+      expect(cupFinalGames).toHaveLength(1);
+      expect(cupFinalGames[0]?.isNbaCupFinal).toBe(true);
+
+      expect(getStandings(cupFinalGames)).toEqual([]);
+      expect(getStandings(cupFinalGames, "East")).toEqual([]);
+      expect(getStandings(cupFinalGames, "West")).toEqual([]);
+    });
+
+    it("ne change pas le classement quand on l'ajoute aux matchs du 22/11/2026", () => {
+      const withFinal = [...fixtureGames, ...cupFinalGames];
+
+      expect(getStandings(withFinal)).toEqual(getStandings(fixtureGames));
+      expect(getStandings(withFinal, "East")).toEqual(getStandings(fixtureGames, "East"));
+      expect(getStandings(withFinal, "West")).toEqual(getStandings(fixtureGames, "West"));
+    });
+
+    it("ne donne ni victoire aux Knicks ni défaite aux Spurs", () => {
+      const withFinal = [...cupFinalGames, ...fixtureGames];
+
+      // NYK garde son seul vrai match du 22/11 (victoire contre IND) ; SAS ne joue pas ce jour-là.
+      expect(
+        getStandings(withFinal, "East").find((s) => s.team.abbreviation === "NYK"),
+      ).toMatchObject({ wins: 1, losses: 0 });
+      expect(getStandings(withFinal).some((s) => s.team.abbreviation === "SAS")).toBe(false);
+    });
+
+    it("compte le même match quand il n'est pas marqué comme finale", () => {
+      // Finale réelle dont seul isNbaCupFinal est modifié (false) : c'est bien ce champ qui l'exclut.
+      const asRegularGame = cupFinalGames.map((g) => ({ ...g, isNbaCupFinal: false }));
+
+      expect(summary(getStandings(asRegularGame))).toEqual([
+        { team: "NYK", wins: 1, losses: 0, gamesBehind: 0 },
+        { team: "SAS", wins: 0, losses: 1, gamesBehind: 1 },
+      ]);
+    });
   });
 });

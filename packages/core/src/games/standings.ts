@@ -30,6 +30,10 @@ export function getStandings(games: Game[], conference?: Conference): Standing[]
   const records = new Map<number, TeamRecord>();
 
   for (const game of games) {
+    // La finale de la NBA Cup ne compte pas dans le classement officiel.
+    if (game.isNbaCupFinal) {
+      continue;
+    }
     const winner = getWinner(game);
     // Match pas encore terminé : il ne compte pas dans le classement.
     if (winner === null) {

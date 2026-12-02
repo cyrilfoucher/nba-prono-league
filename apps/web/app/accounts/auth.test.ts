@@ -2,6 +2,7 @@ import { isAPIError, type APIError } from "better-auth/api";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { auth } from "./auth";
+import { PASSWORD_REQUIRED_MESSAGE } from "./error-messages";
 
 // Base en mémoire partagée avec les mocks ; les variables d'environnement sont factices
 // et posées avant l'import de auth.ts, qui les lit au chargement.
@@ -273,5 +274,142 @@ describe("hook d'inscription de auth.ts", () => {
     expect(error.status).toBe("FORBIDDEN");
     expect(error.body?.message).toBe("La modification du profil n'est pas disponible.");
     expect(db.user[0]).toMatchObject({ name: "Joueur_1", displayUsername: "Joueur_1" });
+  });
+});
+
+describe("changement de mot de passe et suppression de compte", () => {
+  beforeEach(() => {
+    for (const rows of Object.values(db)) {
+      rows.length = 0;
+    }
+    consumeRateLimit.mockReset().mockResolvedValue({ allowed: true, retryAfterSeconds: 0 });
+  });
+
+  async function signUpAndGetHeaders(): Promise<Headers> {
+    const { headers: responseHeaders } = await auth.api.signUpEmail({
+      body: {
+        name: "Joueur_1",
+        username: "Joueur_1",
+        email: "joueur@example.com",
+        password: PASSWORD,
+      },
+      returnHeaders: true,
+    });
+    return cookieHeadersFrom(responseHeaders);
+  }
+
+  it("change le mot de passe et révoque les autres sessions", async () => {
+    const headers = await signUpAndGetHeaders();
+    await auth.api.signInEmail({ body: { email: "joueur@example.com", password: PASSWORD } });
+    expect(db.session).toHaveLength(2);
+
+    const result = await auth.api.changePassword({
+      body: {
+        currentPassword: PASSWORD,
+        newPassword: "nouveau-motdepasse",
+        revokeOtherSessions: true,
+      },
+      headers,
+    });
+
+    expect(result.token).toEqual(expect.any(String));
+    // Les deux anciennes sessions sont supprimées, une nouvelle est créée.
+    expect(db.session).toHaveLength(1);
+    const signIn = await auth.api.signInEmail({
+      body: { email: "joueur@example.com", password: "nouveau-motdepasse" },
+    });
+    expect(signIn.token).toEqual(expect.any(String));
+  });
+
+  it("compte la tentative avec l'id du joueur connecté", async () => {
+    const headers = await signUpAndGetHeaders();
+    consumeRateLimit.mockClear();
+
+    await auth.api.changePassword({
+      body: { currentPassword: PASSWORD, newPassword: "nouveau-motdepasse" },
+      headers,
+    });
+
+    expect(consumeRateLimit).toHaveBeenCalledWith(
+      expect.anything(),
+      `rl:identifier:${String(db.user[0]?.id)}:password-check`,
+      expect.any(Number),
+      expect.any(Number),
+    );
+  });
+
+  it("refuse un nouveau mot de passe trop court avec le message de signUpSchema", async () => {
+    const headers = await signUpAndGetHeaders();
+
+    const error = await catchAPIError(
+      auth.api.changePassword({
+        body: { currentPassword: PASSWORD, newPassword: "court" },
+        headers,
+      }),
+    );
+
+    expect(error.status).toBe("BAD_REQUEST");
+    expect(error.body?.message).toBe("Un minimum de 12 caractères est requis");
+  });
+
+  it("refuse un mauvais mot de passe actuel", async () => {
+    const headers = await signUpAndGetHeaders();
+
+    const error = await catchAPIError(
+      auth.api.changePassword({
+        body: { currentPassword: "pas-le-bon-motdepasse", newPassword: "nouveau-motdepasse" },
+        headers,
+      }),
+    );
+
+    expect(error.status).toBe("BAD_REQUEST");
+    expect(error.body?.code).toBe("INVALID_PASSWORD");
+  });
+
+  it("supprime le compte, ses sessions et ses identifiants avec le bon mot de passe", async () => {
+    const headers = await signUpAndGetHeaders();
+
+    await auth.api.deleteUser({ body: { password: PASSWORD }, headers });
+
+    expect(db.user).toHaveLength(0);
+    expect(db.session).toHaveLength(0);
+    expect(db.account).toHaveLength(0);
+  });
+
+  it.each([
+    ["sans mot de passe", {}],
+    ["avec un mot de passe vide", { password: "" }],
+    ["avec un simple token", { token: "un-token" }],
+  ])("refuse la suppression %s, même avec une session récente", async (_description, body) => {
+    const headers = await signUpAndGetHeaders();
+
+    const error = await catchAPIError(auth.api.deleteUser({ body, headers }));
+
+    expect(error.status).toBe("BAD_REQUEST");
+    expect(error.body?.message).toBe(PASSWORD_REQUIRED_MESSAGE);
+    expect(db.user).toHaveLength(1);
+  });
+
+  it("refuse la suppression avec un mauvais mot de passe", async () => {
+    const headers = await signUpAndGetHeaders();
+
+    const error = await catchAPIError(
+      auth.api.deleteUser({ body: { password: "pas-le-bon-motdepasse" }, headers }),
+    );
+
+    expect(error.status).toBe("BAD_REQUEST");
+    expect(error.body?.code).toBe("INVALID_PASSWORD");
+    expect(db.user).toHaveLength(1);
+  });
+
+  it("refuse la suppression sans session", async () => {
+    await signUpAndGetHeaders();
+
+    const error = await catchAPIError(
+      auth.api.deleteUser({ body: { password: PASSWORD }, headers: new Headers() }),
+    );
+
+    expect(error.status).toBe("UNAUTHORIZED");
+    expect(db.user).toHaveLength(1);
   });
 });

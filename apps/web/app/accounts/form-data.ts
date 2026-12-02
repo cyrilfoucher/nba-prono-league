@@ -1,4 +1,9 @@
-import { signUpSchema, type SignUpInput } from "@repo/core";
+import {
+  changePasswordSchema,
+  signUpSchema,
+  type ChangePasswordInput,
+  type SignUpInput,
+} from "@repo/core";
 
 import { readText } from "../components/form-data";
 
@@ -37,6 +42,46 @@ export function getSignUpFieldErrors(values: SignUpInput): SignUpFieldErrors {
   return errors;
 }
 
-export function hasErrors(errors: SignUpFieldErrors): boolean {
+export type ChangePasswordField = keyof ChangePasswordInput;
+export type ChangePasswordFieldErrors = Partial<Record<ChangePasswordField, string>>;
+
+export const CHANGE_PASSWORD_FIELDS: readonly ChangePasswordField[] = [
+  "currentPassword",
+  "newPassword",
+  "confirmation",
+];
+
+// Aucun mot de passe n'est trimé, comme dans changePasswordSchema.
+export function readChangePasswordValues(formData: FormData): ChangePasswordInput {
+  return {
+    currentPassword: readText(formData, "currentPassword"),
+    newPassword: readText(formData, "newPassword"),
+    confirmation: readText(formData, "confirmation"),
+  };
+}
+
+function isChangePasswordField(value: PropertyKey | undefined): value is ChangePasswordField {
+  return CHANGE_PASSWORD_FIELDS.some((field) => field === value);
+}
+
+// Premier message de changePasswordSchema pour chaque champ, vide si tout est valide.
+export function getChangePasswordFieldErrors(
+  values: ChangePasswordInput,
+): ChangePasswordFieldErrors {
+  const result = changePasswordSchema.safeParse(values);
+  const errors: ChangePasswordFieldErrors = {};
+  if (result.success) {
+    return errors;
+  }
+  for (const issue of result.error.issues) {
+    const field = issue.path[0];
+    if (isChangePasswordField(field) && errors[field] === undefined) {
+      errors[field] = issue.message;
+    }
+  }
+  return errors;
+}
+
+export function hasErrors(errors: Partial<Record<string, string>>): boolean {
   return Object.keys(errors).length > 0;
 }

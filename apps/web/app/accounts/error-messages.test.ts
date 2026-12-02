@@ -5,10 +5,15 @@ import { describe, expect, it } from "vitest";
 
 import {
   DEFAULT_ERROR_MESSAGE,
+  getChangePasswordErrorMessage,
+  getDeleteAccountErrorMessage,
   getSignInErrorMessage,
   getSignUpErrorMessage,
   INVALID_CREDENTIALS_MESSAGE,
+  NEW_PASSWORD_TOO_SHORT_MESSAGE,
   TOO_MANY_ATTEMPTS_CODE,
+  WRONG_CURRENT_PASSWORD_MESSAGE,
+  WRONG_PASSWORD_MESSAGE,
 } from "./error-messages";
 
 const TOO_MANY_ATTEMPTS_MESSAGE = "Trop de tentatives. Nouvel essai possible dans 4 minutes.";
@@ -107,6 +112,56 @@ describe("getSignInErrorMessage", () => {
   });
 });
 
+const CHANGE_PASSWORD_MESSAGES: [string, string][] = [
+  ["INVALID_PASSWORD", WRONG_CURRENT_PASSWORD_MESSAGE],
+  ["PASSWORD_TOO_LONG", WRONG_CURRENT_PASSWORD_MESSAGE],
+  ["PASSWORD_TOO_SHORT", NEW_PASSWORD_TOO_SHORT_MESSAGE],
+];
+
+const DELETE_ACCOUNT_MESSAGES: [string, string][] = [
+  ["INVALID_PASSWORD", WRONG_PASSWORD_MESSAGE],
+  ["PASSWORD_TOO_LONG", WRONG_PASSWORD_MESSAGE],
+];
+
+describe.each([
+  ["getChangePasswordErrorMessage", getChangePasswordErrorMessage, CHANGE_PASSWORD_MESSAGES],
+  ["getDeleteAccountErrorMessage", getDeleteAccountErrorMessage, DELETE_ACCOUNT_MESSAGES],
+])("%s", (_name, getMessage, messages) => {
+  it.each(messages)("traduit %s", (code, message) => {
+    expect(getMessage(new APIError("BAD_REQUEST", { code, message: "Invalid password" }))).toBe(
+      message,
+    );
+  });
+
+  it("renvoie tel quel le message français de la limite des tentatives (429)", () => {
+    expect(getMessage(tooManyAttemptsError())).toBe(TOO_MANY_ATTEMPTS_MESSAGE);
+  });
+
+  it("renvoie le message par défaut pour un autre 429", () => {
+    const error = new APIError("TOO_MANY_REQUESTS", { message: "Too many requests" });
+    expect(getMessage(error)).toBe(DEFAULT_ERROR_MESSAGE);
+  });
+
+  it("renvoie tel quel le message français du hook (BAD_REQUEST sans code)", () => {
+    const error = new APIError("BAD_REQUEST", { message: "Mot de passe invalide" });
+    expect(getMessage(error)).toBe("Mot de passe invalide");
+  });
+
+  it("renvoie le message par défaut pour un code inconnu", () => {
+    const error = new APIError("BAD_REQUEST", { code: "CODE_INCONNU", message: "Unknown" });
+    expect(getMessage(error)).toBe(DEFAULT_ERROR_MESSAGE);
+  });
+
+  it("renvoie le message par défaut sans code ni message", () => {
+    expect(getMessage(new APIError("BAD_REQUEST"))).toBe(DEFAULT_ERROR_MESSAGE);
+  });
+
+  it("renvoie le message par défaut pour un autre statut sans code", () => {
+    const error = new APIError("INTERNAL_SERVER_ERROR", { message: "Database down" });
+    expect(getMessage(error)).toBe(DEFAULT_ERROR_MESSAGE);
+  });
+});
+
 describe("codes d'erreur de better-auth", () => {
   // Instance sans base configurée (adaptateur mémoire par défaut) : elle ne sert qu'à lire la liste des codes (base + plugin username).
   const { $ERROR_CODES } = betterAuth({
@@ -115,10 +170,12 @@ describe("codes d'erreur de better-auth", () => {
   });
   const knownCodes = new Set(Object.keys($ERROR_CODES));
 
-  it.each([...SIGN_UP_MESSAGES.map(([code]) => code), ...CREDENTIALS_CODES])(
-    "%s existe toujours dans better-auth",
-    (code) => {
-      expect(knownCodes.has(code)).toBe(true);
-    },
-  );
+  it.each([
+    ...SIGN_UP_MESSAGES.map(([code]) => code),
+    ...CREDENTIALS_CODES,
+    ...CHANGE_PASSWORD_MESSAGES.map(([code]) => code),
+    ...DELETE_ACCOUNT_MESSAGES.map(([code]) => code),
+  ])("%s existe toujours dans better-auth", (code) => {
+    expect(knownCodes.has(code)).toBe(true);
+  });
 });

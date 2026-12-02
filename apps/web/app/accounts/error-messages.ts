@@ -71,3 +71,46 @@ export function getSignInErrorMessage(error: APIError): string {
     ? INVALID_CREDENTIALS_MESSAGE
     : DEFAULT_ERROR_MESSAGE;
 }
+
+export const PASSWORD_REQUIRED_MESSAGE = "La saisie du mot de passe est requise.";
+export const WRONG_CURRENT_PASSWORD_MESSAGE = "Mot de passe actuel incorrect.";
+export const WRONG_PASSWORD_MESSAGE = "Mot de passe incorrect.";
+export const NEW_PASSWORD_TOO_SHORT_MESSAGE = "Le nouveau mot de passe est trop court.";
+
+// Le hook refuse déjà un nouveau mot de passe trop long : PASSWORD_TOO_LONG ne peut
+// venir que du mot de passe actuel, qui est donc forcément faux.
+const CHANGE_PASSWORD_MESSAGES: Partial<Record<string, string>> = {
+  INVALID_PASSWORD: WRONG_CURRENT_PASSWORD_MESSAGE,
+  PASSWORD_TOO_LONG: WRONG_CURRENT_PASSWORD_MESSAGE,
+  PASSWORD_TOO_SHORT: NEW_PASSWORD_TOO_SHORT_MESSAGE,
+};
+
+const DELETE_ACCOUNT_MESSAGES: Partial<Record<string, string>> = {
+  INVALID_PASSWORD: WRONG_PASSWORD_MESSAGE,
+  PASSWORD_TOO_LONG: WRONG_PASSWORD_MESSAGE,
+};
+
+function getPasswordActionMessage(
+  error: APIError,
+  messages: Partial<Record<string, string>>,
+): string {
+  const tooManyRequests = getTooManyRequestsMessage(error);
+  if (tooManyRequests) {
+    return tooManyRequests;
+  }
+  const code = error.body?.code;
+  if (code !== undefined) {
+    return messages[code] ?? DEFAULT_ERROR_MESSAGE;
+  }
+  // Seul notre hook de auth.ts lève une erreur sans code : son message est déjà en français.
+  const message = error.body?.message;
+  return error.status === "BAD_REQUEST" && message ? message : DEFAULT_ERROR_MESSAGE;
+}
+
+export function getChangePasswordErrorMessage(error: APIError): string {
+  return getPasswordActionMessage(error, CHANGE_PASSWORD_MESSAGES);
+}
+
+export function getDeleteAccountErrorMessage(error: APIError): string {
+  return getPasswordActionMessage(error, DELETE_ACCOUNT_MESSAGES);
+}

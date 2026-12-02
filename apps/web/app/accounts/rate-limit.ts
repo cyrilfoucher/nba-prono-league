@@ -15,7 +15,8 @@ interface Limit {
   max: number;
 }
 
-// Raisons détaillées dans docs/decisions/0007-limite-des-tentatives-de-connexion.md.
+// Raisons détaillées dans docs/decisions/0007-limite-des-tentatives-de-connexion.md
+// et 0008-limite-changement-mot-de-passe-et-suppression.md.
 const LIMITS = {
   "sign-in": {
     device: { windowMs: 5 * MINUTE, max: 5 },
@@ -26,21 +27,30 @@ const LIMITS = {
     device: { windowMs: 60 * MINUTE, max: 3 },
     ip: { windowMs: 60 * MINUTE, max: 10 },
   },
+  "password-check": {
+    device: { windowMs: 5 * MINUTE, max: 5 },
+    ip: { windowMs: 15 * MINUTE, max: 20 },
+    identifier: { windowMs: 15 * MINUTE, max: 10 },
+  },
 } satisfies Record<string, Record<string, Limit>>;
 
 type Action = keyof typeof LIMITS;
 
+type BodyField = "email" | "username";
+
 interface RateLimitedPath {
   action: Action;
-  // Le champ est fixé par le chemin : sinon un champ ajouté au body (un « email » envoyé
-  // à /sign-in/username) changerait la clé à chaque essai.
-  identifierField: "email" | "username";
+  // La source est fixée par le chemin : sinon un champ ajouté au body (un « email » envoyé
+  // à /sign-in/username) changerait la clé à chaque essai. « session » : id du joueur connecté.
+  identifierSource: BodyField | "session";
 }
 
 const RULE_BY_PATH: Partial<Record<string, RateLimitedPath>> = {
-  "/sign-in/email": { action: "sign-in", identifierField: "email" },
-  "/sign-in/username": { action: "sign-in", identifierField: "username" },
-  "/sign-up/email": { action: "sign-up", identifierField: "email" },
+  "/sign-in/email": { action: "sign-in", identifierSource: "email" },
+  "/sign-in/username": { action: "sign-in", identifierSource: "username" },
+  "/sign-up/email": { action: "sign-up", identifierSource: "email" },
+  "/change-password": { action: "password-check", identifierSource: "session" },
+  "/delete-user": { action: "password-check", identifierSource: "session" },
 };
 
 // Les chemins limités par enforceRateLimit, que le limiteur intégré doit ignorer.
@@ -60,9 +70,12 @@ interface Counter extends Limit {
   key: string;
 }
 
+// Renvoie l'id du joueur connecté, ou null sans session valide.
+export type SessionUserIdReader = () => Promise<string | null>;
+
 // Haché : pas d'e-mail en clair dans la base, et une clé de longueur fixe même si le
 // body, lu avant la validation, contient une valeur géante.
-function readIdentifier(body: unknown, field: RateLimitedPath["identifierField"]): string | null {
+function readBodyIdentifier(body: unknown, field: BodyField): string | null {
   if (typeof body !== "object" || body === null || !(field in body)) {
     return null;
   }
@@ -79,7 +92,20 @@ function readDeviceId(ctx: RateLimitContext): string | null {
   return deviceId !== null && UUID_PATTERN.test(deviceId) ? deviceId : null;
 }
 
-export function getRateLimitCounters(ctx: RateLimitContext): Counter[] {
+// L'id vient de la session lue en base, pas du client : opaque, de longueur bornée et sans
+// donnée personnelle, il sert de clé tel quel.
+async function readIdentifier(
+  ctx: RateLimitContext,
+  source: RateLimitedPath["identifierSource"],
+  readSessionUserId: SessionUserIdReader,
+): Promise<string | null> {
+  return source === "session" ? readSessionUserId() : readBodyIdentifier(ctx.body, source);
+}
+
+export async function getRateLimitCounters(
+  ctx: RateLimitContext,
+  readSessionUserId: SessionUserIdReader,
+): Promise<Counter[]> {
   const rule = RULE_BY_PATH[ctx.path];
   if (rule === undefined) {
     return [];
@@ -91,7 +117,7 @@ export function getRateLimitCounters(ctx: RateLimitContext): Counter[] {
   const values = {
     device: readDeviceId(ctx),
     ip: getIP(ctx.headers ?? new Headers(), ctx.context.options),
-    identifier: readIdentifier(ctx.body, rule.identifierField),
+    identifier: await readIdentifier(ctx, rule.identifierSource, readSessionUserId),
   };
   const counters: Counter[] = [];
   for (const kind of ["device", "ip", "identifier"] as const) {
@@ -112,9 +138,12 @@ export function getTooManyAttemptsMessage(retryAfterSeconds: number): string {
   return `Trop de tentatives. Nouvel essai possible dans ${String(minutes)} minute${minutes > 1 ? "s" : ""}.`;
 }
 
-export async function enforceRateLimit(ctx: RateLimitContext): Promise<void> {
+export async function enforceRateLimit(
+  ctx: RateLimitContext,
+  readSessionUserId: SessionUserIdReader,
+): Promise<void> {
   let retryAfterSeconds = 0;
-  for (const { key, windowMs, max } of getRateLimitCounters(ctx)) {
+  for (const { key, windowMs, max } of await getRateLimitCounters(ctx, readSessionUserId)) {
     const result = await consumeRateLimit(prisma, key, windowMs, max);
     if (!result.allowed) {
       retryAfterSeconds = Math.max(retryAfterSeconds, result.retryAfterSeconds);

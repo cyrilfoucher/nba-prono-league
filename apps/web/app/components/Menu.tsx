@@ -24,7 +24,7 @@ const MENU_ITEMS: MenuItem[] = [
   { label: "Matchs", Icon: GamesIcon, href: "/" },
   { label: "Mes ligues", Icon: LeaguesIcon, href: "/ligues", includesSubpages: true },
   { label: "Classement NBA", Icon: RankingsIcon, href: "/classement" },
-  { label: "Mes pronos", Icon: PicksIcon },
+  { label: "Mes pronos", Icon: PicksIcon, href: "/pronos" },
   { label: "Profil", Icon: ProfileIcon },
 ];
 

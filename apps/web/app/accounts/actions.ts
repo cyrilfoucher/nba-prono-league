@@ -1,11 +1,12 @@
 "use server";
 
 import { isAPIError } from "better-auth/api";
-import { cookies, headers } from "next/headers";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { readText } from "../components/form-data";
 import { auth } from "./auth";
+import { ensureDeviceCookie } from "./device-cookie";
 import { getSignInErrorMessage, getSignUpErrorMessage } from "./error-messages";
 import {
   getSignUpFieldErrors,
@@ -13,7 +14,6 @@ import {
   readSignUpValues,
   type SignUpFieldErrors,
 } from "./form-data";
-import { DEVICE_COOKIE } from "./rate-limit";
 import { getSafeRedirectPath, NEXT_PATH_PARAM } from "./redirect";
 
 export interface SignUpState {
@@ -26,23 +26,6 @@ export interface SignUpState {
 export interface SignInState {
   identifier: string;
   formError?: string;
-}
-
-const ONE_YEAR_IN_SECONDS = 365 * 24 * 60 * 60;
-
-// Identifie l'appareil pour la limite des tentatives (voir rate-limit.ts).
-async function ensureDeviceCookie(): Promise<void> {
-  const cookieStore = await cookies();
-  if (cookieStore.has(DEVICE_COOKIE)) {
-    return;
-  }
-  cookieStore.set(DEVICE_COOKIE, crypto.randomUUID(), {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: ONE_YEAR_IN_SECONDS,
-  });
 }
 
 export async function signUp(

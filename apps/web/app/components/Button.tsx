@@ -4,7 +4,7 @@ import type { ComponentProps, ReactNode } from "react";
 import styles from "./Button.module.css";
 import { classNames } from "./class-names";
 
-type ButtonVariant = "primary" | "secondary" | "icon";
+export type ButtonVariant = "primary" | "secondary" | "danger" | "icon";
 
 interface BaseProps {
   variant?: ButtonVariant;

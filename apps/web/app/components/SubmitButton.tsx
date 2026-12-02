@@ -3,7 +3,7 @@
 import type { MouseEvent, ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 
-import { Button } from "./Button";
+import { Button, type ButtonVariant } from "./Button";
 import { classNames } from "./class-names";
 import styles from "./SubmitButton.module.css";
 
@@ -11,11 +11,17 @@ interface SubmitButtonProps {
   children: ReactNode;
   // Texte affiché pendant l'envoi du formulaire.
   pendingLabel: string;
+  variant?: ButtonVariant;
   className?: string;
 }
 
 // aria-disabled plutôt que disabled : un bouton désactivé perd le focus clavier.
-export function SubmitButton({ children, pendingLabel, className }: SubmitButtonProps) {
+export function SubmitButton({
+  children,
+  pendingLabel,
+  variant = "primary",
+  className,
+}: SubmitButtonProps) {
   const { pending } = useFormStatus();
 
   // Entrée dans un champ déclenche aussi un clic sur ce bouton : la garde couvre les deux.
@@ -28,6 +34,7 @@ export function SubmitButton({ children, pendingLabel, className }: SubmitButton
   return (
     <Button
       type="submit"
+      variant={variant}
       aria-disabled={pending}
       onClick={preventDoubleSubmit}
       className={classNames(pending && styles.pending, className)}

@@ -10,6 +10,7 @@ import {
   enforceRateLimit,
   getRateLimitCounters,
   getTooManyAttemptsMessage,
+  type SessionUserIdReader,
 } from "./rate-limit";
 
 const consumeRateLimit = vi.hoisted(() =>
@@ -35,6 +36,10 @@ function sha256(value: string): string {
 }
 
 const EMAIL_KEY = `rl:identifier:${sha256("cyril@example.com")}:sign-in`;
+const USER_ID = "Xk3vQ9pL2mN7rT4wY8zA1bC6dE5fG0hJ";
+
+const noSession: SessionUserIdReader = () => Promise.resolve(null);
+const signedIn: SessionUserIdReader = () => Promise.resolve(USER_ID);
 
 interface FakeCtxOptions {
   path?: string;
@@ -58,6 +63,19 @@ function createCtx({
     getCookie: (key: string) => cookies[key] ?? null,
     context: { options },
   };
+}
+
+type Ctx = ReturnType<typeof createCtx>;
+
+function countersOf(ctx: Ctx, readSessionUserId: SessionUserIdReader = noSession) {
+  return getRateLimitCounters(ctx, readSessionUserId);
+}
+
+async function keysOf(
+  ctx: Ctx,
+  readSessionUserId: SessionUserIdReader = noSession,
+): Promise<string[]> {
+  return (await countersOf(ctx, readSessionUserId)).map((c) => c.key);
 }
 
 async function catchAPIError(promise: Promise<unknown>): Promise<APIError> {
@@ -102,61 +120,106 @@ describe("getTooManyAttemptsMessage", () => {
 });
 
 describe("getRateLimitCounters", () => {
-  it("ne renvoie aucun compteur pour un chemin non limité", () => {
-    expect(getRateLimitCounters(createCtx({ path: "/sign-out" }))).toEqual([]);
+  it("ne renvoie aucun compteur pour un chemin non limité", async () => {
+    expect(await countersOf(createCtx({ path: "/sign-out" }))).toEqual([]);
   });
 
-  it("renvoie les compteurs appareil, IP et identifiant pour une connexion par e-mail", () => {
-    expect(getRateLimitCounters(createCtx())).toEqual([
+  it("renvoie les compteurs appareil, IP et identifiant pour une connexion par e-mail", async () => {
+    expect(await countersOf(createCtx())).toEqual([
       { key: `rl:device:${DEVICE_ID}:sign-in`, windowMs: 5 * MINUTE, max: 5 },
       { key: `rl:ip:${IP}:sign-in`, windowMs: 15 * MINUTE, max: 20 },
       { key: EMAIL_KEY, windowMs: 15 * MINUTE, max: 10 },
     ]);
   });
 
-  it("construit la clé identifiant à partir du pseudo pour une connexion par pseudo", () => {
-    const counters = getRateLimitCounters(
+  it("construit la clé identifiant à partir du pseudo pour une connexion par pseudo", async () => {
+    const keys = await keysOf(
       createCtx({
         path: "/sign-in/username",
         body: { username: "  CyrilF  ", password: "motdepasse-solide" },
       }),
     );
 
-    expect(counters.map((c) => c.key)).toContain(`rl:identifier:${sha256("cyrilf")}:sign-in`);
+    expect(keys).toContain(`rl:identifier:${sha256("cyrilf")}:sign-in`);
   });
 
-  it("lit le champ fixé par le chemin, même si le body contient l'autre champ", () => {
-    const usernameKeys = getRateLimitCounters(
+  it("lit le champ fixé par le chemin, même si le body contient l'autre champ", async () => {
+    const usernameKeys = await keysOf(
       createCtx({
         path: "/sign-in/username",
         body: { username: "CyrilF", email: "au-hasard@example.com", password: "x" },
       }),
-    ).map((c) => c.key);
-    const emailKeys = getRateLimitCounters(
+    );
+    const emailKeys = await keysOf(
       createCtx({ body: { email: "Cyril@Example.com", username: "autre", password: "x" } }),
-    ).map((c) => c.key);
+    );
 
     expect(usernameKeys).toContain(`rl:identifier:${sha256("cyrilf")}:sign-in`);
     expect(emailKeys).toContain(EMAIL_KEY);
   });
 
-  it("ne crée pas de compteur identifiant à l'inscription", () => {
-    expect(getRateLimitCounters(createCtx({ path: "/sign-up/email" }))).toEqual([
+  it("ne lit pas la session pour une connexion : la clé vient du body", async () => {
+    const readSessionUserId = vi.fn<SessionUserIdReader>(signedIn);
+
+    const keys = await keysOf(createCtx(), readSessionUserId);
+
+    expect(readSessionUserId).not.toHaveBeenCalled();
+    expect(keys).toContain(EMAIL_KEY);
+  });
+
+  it("ne crée pas de compteur identifiant à l'inscription", async () => {
+    expect(await countersOf(createCtx({ path: "/sign-up/email" }))).toEqual([
       { key: `rl:device:${DEVICE_ID}:sign-up`, windowMs: 60 * MINUTE, max: 3 },
       { key: `rl:ip:${IP}:sign-up`, windowMs: 60 * MINUTE, max: 10 },
     ]);
   });
 
-  it("saute le compteur appareil quand le cookie est absent", () => {
-    const keys = getRateLimitCounters(createCtx({ cookies: {} })).map((c) => c.key);
+  it.each(["/change-password", "/delete-user"])(
+    "renvoie les compteurs password-check avec l'id du joueur connecté pour %s",
+    async (path) => {
+      const counters = await countersOf(
+        createCtx({ path, body: { password: "motdepasse-solide" } }),
+        signedIn,
+      );
 
-    expect(keys).toEqual([`rl:ip:${IP}:sign-in`, EMAIL_KEY]);
+      expect(counters).toEqual([
+        { key: `rl:device:${DEVICE_ID}:password-check`, windowMs: 5 * MINUTE, max: 5 },
+        { key: `rl:ip:${IP}:password-check`, windowMs: 15 * MINUTE, max: 20 },
+        { key: `rl:identifier:${USER_ID}:password-check`, windowMs: 15 * MINUTE, max: 10 },
+      ]);
+    },
+  );
+
+  it.each(["/change-password", "/delete-user"])(
+    "saute le compteur identifiant sans session pour %s",
+    async (path) => {
+      expect(await keysOf(createCtx({ path }), noSession)).toEqual([
+        `rl:device:${DEVICE_ID}:password-check`,
+        `rl:ip:${IP}:password-check`,
+      ]);
+    },
+  );
+
+  it("ignore un email ou un pseudo du body quand la clé vient de la session", async () => {
+    const keys = await keysOf(
+      createCtx({
+        path: "/delete-user",
+        body: { email: "Cyril@Example.com", username: "CyrilF", password: "x" },
+      }),
+      noSession,
+    );
+
+    expect(keys.some((key) => key.startsWith("rl:identifier:"))).toBe(false);
   });
 
-  it("hache l'identifiant : l'e-mail n'apparaît pas en clair et la clé a une longueur fixe", () => {
-    const keys = getRateLimitCounters(
+  it("saute le compteur appareil quand le cookie est absent", async () => {
+    expect(await keysOf(createCtx({ cookies: {} }))).toEqual([`rl:ip:${IP}:sign-in`, EMAIL_KEY]);
+  });
+
+  it("hache l'identifiant : l'e-mail n'apparaît pas en clair et la clé a une longueur fixe", async () => {
+    const keys = await keysOf(
       createCtx({ body: { email: `${"a".repeat(10_000)}@example.com`, password: "x" } }),
-    ).map((c) => c.key);
+    );
     const identifierKey = keys.find((key) => key.startsWith("rl:identifier:"));
 
     expect(identifierKey).toMatch(/^rl:identifier:[0-9a-f]{64}:sign-in$/);
@@ -169,36 +232,34 @@ describe("getRateLimitCounters", () => {
     ["en majuscules", "0B6F3C2E-8D4A-4F1B-9C7E-2A5D8E1F4B3C"],
   ])(
     "ignore un cookie d'appareil qui n'a pas la forme d'un UUID (%s)",
-    (_description, deviceId) => {
-      const keys = getRateLimitCounters(createCtx({ cookies: { [DEVICE_COOKIE]: deviceId } })).map(
-        (c) => c.key,
-      );
+    async (_description, deviceId) => {
+      const keys = await keysOf(createCtx({ cookies: { [DEVICE_COOKIE]: deviceId } }));
 
       expect(keys).toEqual([`rl:ip:${IP}:sign-in`, EMAIL_KEY]);
     },
   );
 
-  it("saute le compteur identifiant quand le corps est absent ou l'e-mail vide", () => {
+  it("saute le compteur identifiant quand le corps est absent ou l'e-mail vide", async () => {
     for (const body of [null, {}, { email: "   " }, { email: 42 }]) {
-      const keys = getRateLimitCounters(createCtx({ body })).map((c) => c.key);
+      const keys = await keysOf(createCtx({ body }));
 
       expect(keys).toEqual([`rl:device:${DEVICE_ID}:sign-in`, `rl:ip:${IP}:sign-in`]);
     }
   });
 
-  it("se rabat sur 127.0.0.1 en test quand l'en-tête IP est invalide ou absent", () => {
+  it("se rabat sur 127.0.0.1 en test quand l'en-tête IP est invalide ou absent", async () => {
     // Comportement de getIP de better-auth en test ; en production, l'IP serait null.
     for (const headers of [new Headers(), new Headers({ "x-forwarded-for": "pas-une-ip" })]) {
-      const keys = getRateLimitCounters(createCtx({ headers })).map((c) => c.key);
+      const keys = await keysOf(createCtx({ headers }));
 
       expect(keys).toContain("rl:ip:127.0.0.1:sign-in");
     }
   });
 
-  it("saute le compteur IP quand le suivi des IP est désactivé", () => {
-    const keys = getRateLimitCounters(
+  it("saute le compteur IP quand le suivi des IP est désactivé", async () => {
+    const keys = await keysOf(
       createCtx({ options: { advanced: { ipAddress: { disableIpTracking: true } } } }),
-    ).map((c) => c.key);
+    );
 
     expect(keys).toEqual([`rl:device:${DEVICE_ID}:sign-in`, EMAIL_KEY]);
   });
@@ -212,12 +273,12 @@ describe("enforceRateLimit", () => {
   it("ne lève rien quand tous les compteurs autorisent la tentative", async () => {
     consumeRateLimit.mockResolvedValue({ allowed: true, retryAfterSeconds: 0 });
 
-    await expect(enforceRateLimit(createCtx())).resolves.toBeUndefined();
+    await expect(enforceRateLimit(createCtx(), noSession)).resolves.toBeUndefined();
     expect(consumeRateLimit).toHaveBeenCalledTimes(3);
   });
 
   it("ne consomme rien pour un chemin non limité", async () => {
-    await enforceRateLimit(createCtx({ path: "/sign-out" }));
+    await enforceRateLimit(createCtx({ path: "/sign-out" }), noSession);
 
     expect(consumeRateLimit).not.toHaveBeenCalled();
   });
@@ -228,7 +289,7 @@ describe("enforceRateLimit", () => {
       .mockResolvedValueOnce({ allowed: true, retryAfterSeconds: 0 })
       .mockResolvedValueOnce({ allowed: false, retryAfterSeconds: 240 });
 
-    const error = await catchAPIError(enforceRateLimit(createCtx()));
+    const error = await catchAPIError(enforceRateLimit(createCtx(), noSession));
 
     expect(error.status).toBe("TOO_MANY_REQUESTS");
     expect(error.body?.code).toBe(TOO_MANY_ATTEMPTS_CODE);
@@ -240,7 +301,7 @@ describe("enforceRateLimit", () => {
       .mockResolvedValueOnce({ allowed: false, retryAfterSeconds: 240 })
       .mockResolvedValue({ allowed: true, retryAfterSeconds: 0 });
 
-    await catchAPIError(enforceRateLimit(createCtx()));
+    await catchAPIError(enforceRateLimit(createCtx(), noSession));
 
     expect(
       consumeRateLimit.mock.calls.map(([, key, windowMs, max]) => [key, windowMs, max]),
@@ -251,9 +312,21 @@ describe("enforceRateLimit", () => {
     ]);
   });
 
+  it("consomme les compteurs password-check, identifiant compris, pour /change-password", async () => {
+    consumeRateLimit.mockResolvedValue({ allowed: true, retryAfterSeconds: 0 });
+
+    await enforceRateLimit(createCtx({ path: "/change-password", body: {} }), signedIn);
+
+    expect(consumeRateLimit.mock.calls.map(([, key]) => key)).toEqual([
+      `rl:device:${DEVICE_ID}:password-check`,
+      `rl:ip:${IP}:password-check`,
+      `rl:identifier:${USER_ID}:password-check`,
+    ]);
+  });
+
   it("propage l'erreur si la base est indisponible", async () => {
     consumeRateLimit.mockRejectedValue(new Error("connexion refusée"));
 
-    await expect(enforceRateLimit(createCtx())).rejects.toThrow("connexion refusée");
+    await expect(enforceRateLimit(createCtx(), noSession)).rejects.toThrow("connexion refusée");
   });
 });

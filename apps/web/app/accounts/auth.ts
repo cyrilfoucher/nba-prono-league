@@ -2,13 +2,15 @@ import { signUpSchema } from "@repo/core";
 import { prisma } from "@repo/db";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
-import { APIError, createAuthMiddleware } from "better-auth/api";
+import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import { username } from "better-auth/plugins";
 
+import { PASSWORD_REQUIRED_MESSAGE } from "./error-messages";
 import { enforceRateLimit, RATE_LIMITED_PATHS } from "./rate-limit";
 
 const INVALID_SIGN_UP_MESSAGE = "Inscription invalide";
+const INVALID_NEW_PASSWORD_MESSAGE = "Nouveau mot de passe invalide";
 
 const { password: passwordSchema, username: usernameSchema } = signUpSchema.shape;
 
@@ -18,6 +20,11 @@ function requireLength(length: number | null, field: string): number {
     throw new Error(`signUpSchema doit définir les longueurs min et max de « ${field} ».`);
   }
   return length;
+}
+
+// Le body arrive avant la validation de Better Auth : sa forme n'est pas garantie.
+function readBodyField(body: unknown, field: string): unknown {
+  return typeof body === "object" && body !== null ? Reflect.get(body, field) : undefined;
 }
 
 function isPreview(): boolean {
@@ -54,6 +61,9 @@ export const auth = betterAuth({
     minPasswordLength: requireLength(passwordSchema.minLength, "password"),
     maxPasswordLength: requireLength(passwordSchema.maxLength, "password"),
   },
+  user: {
+    deleteUser: { enabled: true },
+  },
   rateLimit: {
     // Explicite : sinon la limite n'est active qu'en production.
     enabled: true,
@@ -74,7 +84,29 @@ export const auth = betterAuth({
         });
       }
       // auth.api.* (Server Actions) ne passe pas par le limiteur intégré de Better Auth.
-      await enforceRateLimit(ctx);
+      await enforceRateLimit(ctx, async () => (await getSessionFromCtx(ctx))?.user.id ?? null);
+      if (ctx.path === "/change-password") {
+        const newPassword = readBodyField(ctx.body, "newPassword");
+        if (typeof newPassword !== "string") {
+          throw new APIError("BAD_REQUEST", { message: INVALID_NEW_PASSWORD_MESSAGE });
+        }
+        // La requête n'a pas de confirmation : seul newPassword suit la règle de l'inscription.
+        const result = passwordSchema.safeParse(newPassword);
+        if (!result.success) {
+          throw new APIError("BAD_REQUEST", {
+            message: result.error.issues[0]?.message ?? INVALID_NEW_PASSWORD_MESSAGE,
+          });
+        }
+        return;
+      }
+      // Sans mot de passe, Better Auth supprimerait le compte sur simple session récente.
+      if (ctx.path === "/delete-user") {
+        const password = readBodyField(ctx.body, "password");
+        if (typeof password !== "string" || password === "") {
+          throw new APIError("BAD_REQUEST", { message: PASSWORD_REQUIRED_MESSAGE });
+        }
+        return;
+      }
       if (ctx.path !== "/sign-up/email") {
         return;
       }

@@ -1,6 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { changePasswordSchema } from "@repo/core";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { getSignUpFieldErrors, hasErrors, readSignUpValues } from "./form-data";
+import {
+  getChangePasswordFieldErrors,
+  getSignUpFieldErrors,
+  hasErrors,
+  readChangePasswordValues,
+  readSignUpValues,
+} from "./form-data";
 
 function formDataOf(entries: Record<string, string>): FormData {
   const formData = new FormData();
@@ -58,6 +65,140 @@ describe("getSignUpFieldErrors", () => {
       email: "Adresse email invalide",
       password: "Un minimum de 12 caractères est requis",
     });
+  });
+});
+
+const validChangePasswordValues = {
+  currentPassword: "ancien-motdepasse",
+  newPassword: "nouveau-motdepasse-solide",
+  confirmation: "nouveau-motdepasse-solide",
+};
+
+describe("readChangePasswordValues", () => {
+  it("lit les trois champs du formulaire", () => {
+    expect(readChangePasswordValues(formDataOf(validChangePasswordValues))).toEqual(
+      validChangePasswordValues,
+    );
+  });
+
+  it("garde les trois mots de passe tels quels, espaces compris", () => {
+    const values = {
+      currentPassword: "  ancien mot de passe ",
+      newPassword: "\tnouveau mot de passe  ",
+      confirmation: "\tnouveau mot de passe  ",
+    };
+    expect(readChangePasswordValues(formDataOf(values))).toEqual(values);
+  });
+
+  it("renvoie une chaîne vide pour un champ absent", () => {
+    expect(readChangePasswordValues(formDataOf({ newPassword: "nouveau-motdepasse" }))).toEqual({
+      currentPassword: "",
+      newPassword: "nouveau-motdepasse",
+      confirmation: "",
+    });
+  });
+
+  it("renvoie une chaîne vide quand un fichier remplace un champ", () => {
+    const formData = formDataOf(validChangePasswordValues);
+    formData.set("currentPassword", new Blob(["ancien-motdepasse"]));
+    expect(readChangePasswordValues(formData).currentPassword).toBe("");
+  });
+});
+
+describe("getChangePasswordFieldErrors", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("renvoie un objet vide quand tout est valide", () => {
+    expect(getChangePasswordFieldErrors(validChangePasswordValues)).toEqual({});
+  });
+
+  it("signale un mot de passe actuel vide", () => {
+    expect(
+      getChangePasswordFieldErrors({ ...validChangePasswordValues, currentPassword: "" }),
+    ).toEqual({ currentPassword: "La saisie du mot de passe actuel est requise" });
+  });
+
+  it("accepte un mot de passe actuel d'un seul caractère", () => {
+    expect(
+      getChangePasswordFieldErrors({ ...validChangePasswordValues, currentPassword: "a" }),
+    ).toEqual({});
+  });
+
+  it("signale une confirmation différente sur le champ confirmation", () => {
+    expect(
+      getChangePasswordFieldErrors({
+        ...validChangePasswordValues,
+        confirmation: "nouveau-motdepasse-solidE",
+      }),
+    ).toEqual({ confirmation: "La confirmation doit être identique au nouveau mot de passe" });
+  });
+
+  it("refuse une confirmation qui ne diffère que par des espaces", () => {
+    expect(
+      getChangePasswordFieldErrors({
+        ...validChangePasswordValues,
+        confirmation: "nouveau-motdepasse-solide ",
+      }),
+    ).toEqual({ confirmation: "La confirmation doit être identique au nouveau mot de passe" });
+  });
+
+  it.each([
+    [11, "Un minimum de 12 caractères est requis"],
+    [129, "Le mot de passe ne peut dépasser 128 caractères"],
+  ])("refuse un nouveau mot de passe de %i caractères", (length, message) => {
+    const newPassword = "x".repeat(length);
+    expect(
+      getChangePasswordFieldErrors({
+        ...validChangePasswordValues,
+        newPassword,
+        confirmation: newPassword,
+      }),
+    ).toEqual({ newPassword: message });
+  });
+
+  it.each([12, 128])("accepte un nouveau mot de passe de %i caractères, à la limite", (length) => {
+    const newPassword = "x".repeat(length);
+    expect(
+      getChangePasswordFieldErrors({
+        ...validChangePasswordValues,
+        newPassword,
+        confirmation: newPassword,
+      }),
+    ).toEqual({});
+  });
+
+  it("signale les trois champs à la fois", () => {
+    expect(
+      getChangePasswordFieldErrors({
+        currentPassword: "",
+        newPassword: "court",
+        confirmation: "autre",
+      }),
+    ).toEqual({
+      currentPassword: "La saisie du mot de passe actuel est requise",
+      newPassword: "Un minimum de 12 caractères est requis",
+      confirmation: "La confirmation doit être identique au nouveau mot de passe",
+    });
+  });
+
+  it("ne garde que le premier message d'un champ", () => {
+    // Aucune saisie ne déclenche deux règles sur un même champ de changePasswordSchema :
+    // on ajoute un second message au champ confirmation dans le résultat du vrai schéma.
+    const realSafeParse = changePasswordSchema.safeParse.bind(changePasswordSchema);
+    vi.spyOn(changePasswordSchema, "safeParse").mockImplementationOnce((data) => {
+      const result = realSafeParse(data);
+      const firstIssue = result.error?.issues[0];
+      if (firstIssue) {
+        result.error?.issues.push({ ...firstIssue, message: "Second message" });
+      }
+      return result;
+    });
+
+    expect(
+      getChangePasswordFieldErrors({ ...validChangePasswordValues, confirmation: "autre" }),
+    ).toEqual({ confirmation: "La confirmation doit être identique au nouveau mot de passe" });
   });
 });
 

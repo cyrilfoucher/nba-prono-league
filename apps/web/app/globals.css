@@ -19,6 +19,7 @@
   /* Victoires et défaites dans le classement (contraste suffisant sur la surface). */
   --color-win: light-dark(#15803d, #4ade80);
   --color-loss: light-dark(#b91c1c, #f87171);
+  --color-on-danger: light-dark(#ffffff, #1a0505);
   --color-header-background: rgb(10 10 12 / 72%);
   --color-header-text: #ffffff;
   --color-menu-background: light-dark(#ffffff, #0a0a0c);

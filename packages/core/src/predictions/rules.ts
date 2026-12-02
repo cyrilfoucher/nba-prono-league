@@ -10,8 +10,10 @@ export function isPredictionOpen(
   return game.status === "scheduled" && now < game.startsAt;
 }
 
+export type PredictionResultGame = Pick<Game, "status" | "homeScore" | "visitorScore">;
+
 export function getPredictionResult(
-  game: Pick<Game, "status" | "homeScore" | "visitorScore">,
+  game: PredictionResultGame,
   pick: GameSide,
 ): PredictionResult | null {
   const winner = getWinner(game);

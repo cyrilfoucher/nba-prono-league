@@ -18,6 +18,8 @@ export interface RankingEntry {
   points: number;
   predictionCount: number;
   rank: number;
+  // Vrai quand au moins un autre membre partage ce rang (ex æquo).
+  isTied: boolean;
 }
 
 // Champs d'un match utiles au classement.
@@ -56,7 +58,7 @@ export function getLeagueRanking(
         points++;
       }
     }
-    entries.push({ userId: member.userId, points, predictionCount, rank: 0 });
+    entries.push({ userId: member.userId, points, predictionCount, rank: 0, isTied: false });
   }
 
   entries.sort((a, b) => b.points - a.points);
@@ -66,6 +68,14 @@ export function getLeagueRanking(
     entry.rank =
       previous !== undefined && previous.points === entry.points ? previous.rank : index + 1;
     previous = entry;
+  }
+
+  const membersByRank = new Map<number, number>();
+  for (const entry of entries) {
+    membersByRank.set(entry.rank, (membersByRank.get(entry.rank) ?? 0) + 1);
+  }
+  for (const entry of entries) {
+    entry.isTied = (membersByRank.get(entry.rank) ?? 0) > 1;
   }
 
   return entries;

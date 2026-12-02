@@ -5,9 +5,13 @@ import {
   normalizeInviteCode,
   type JoinLeagueError,
   type LeagueInput,
+  type RankingGame,
+  type RankingMember,
+  type RankingPrediction,
 } from "@repo/core";
 
 import type { PrismaClient } from "./generated/prisma/client";
+import { getFinalPredictionsOfUsers } from "./predictions";
 import { isUniqueViolation } from "./prisma-errors";
 
 const MAX_INVITE_CODE_ATTEMPTS = 5;
@@ -185,4 +189,40 @@ export async function getLeagueByInviteCode(
     return null;
   }
   return { id: league.id, name: league.name, memberCount: league._count.members };
+}
+
+export interface LeagueStandingsLeague {
+  id: string;
+  name: string;
+  members: RankingMember[];
+}
+
+export interface LeagueStandingsData {
+  leagues: LeagueStandingsLeague[];
+  predictions: RankingPrediction[];
+  games: RankingGame[];
+}
+
+// Ligues du joueur et pronostics terminés de tous leurs membres, lus en une fois pour toutes
+// les ligues : le classement de chaque ligue se calcule ensuite sans requête supplémentaire.
+export async function getLeagueStandingsOfUser(
+  db: PrismaClient,
+  userId: string,
+): Promise<LeagueStandingsData> {
+  const leagues = await db.league.findMany({
+    where: { members: { some: { userId } } },
+    select: {
+      id: true,
+      name: true,
+      members: { select: { userId: true, joinedAt: true } },
+    },
+    orderBy: { createdAt: "asc" },
+  });
+  if (leagues.length === 0) {
+    return { leagues: [], predictions: [], games: [] };
+  }
+
+  const memberIds = new Set(leagues.flatMap((league) => league.members.map((m) => m.userId)));
+  const { predictions, games } = await getFinalPredictionsOfUsers(db, [...memberIds]);
+  return { leagues, predictions, games };
 }

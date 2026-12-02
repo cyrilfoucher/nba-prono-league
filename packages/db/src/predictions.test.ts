@@ -2,7 +2,12 @@ import { getParisDayRange, SEASON_START } from "@repo/core";
 import { describe, expect, it, vi } from "vitest";
 
 import { Prisma, type PrismaClient } from "./generated/prisma/client";
-import { getFinalPredictionsOfUsers, getPredictionsOfUser, savePrediction } from "./predictions";
+import {
+  getFinalPredictionsOfUsers,
+  getPredictionsOfUser,
+  getSeasonPredictionsOfUser,
+  savePrediction,
+} from "./predictions";
 
 const STARTS_AT = new Date("2026-12-02T01:00:00.000Z");
 const BEFORE_KICKOFF = new Date("2026-12-01T20:00:00.000Z");
@@ -208,5 +213,82 @@ describe("getFinalPredictionsOfUsers", () => {
 
     expect(await getFinalPredictionsOfUsers(db, [])).toEqual({ predictions: [], games: [] });
     expect(predictionFindMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("getSeasonPredictionsOfUser", () => {
+  const TEAM = { id: 1, name: "Atlanta Hawks", abbreviation: "ATL", conference: "East" };
+
+  function createFakeDb(rows: unknown[] = []) {
+    const predictionFindMany = vi.fn<(args: Prisma.PredictionFindManyArgs) => Promise<unknown>>(
+      () => Promise.resolve(rows),
+    );
+    // getSeasonPredictionsOfUser n'utilise que prediction.findMany : le reste est inutile ici.
+    const db = { prediction: { findMany: predictionFindMany } } as unknown as PrismaClient;
+    return { db, predictionFindMany };
+  }
+
+  it("ne lit que les pronostics du joueur sur les matchs de la saison, tous statuts confondus", async () => {
+    const { db, predictionFindMany } = createFakeDb();
+
+    await getSeasonPredictionsOfUser(db, "user-1");
+
+    expect(predictionFindMany).toHaveBeenCalledOnce();
+    expect(predictionFindMany.mock.calls[0]?.[0].where).toEqual({
+      userId: "user-1",
+      game: { startsAt: { gte: getParisDayRange(SEASON_START).start } },
+    });
+  });
+
+  it("trie du match le plus récent au plus ancien", async () => {
+    const { db, predictionFindMany } = createFakeDb();
+
+    await getSeasonPredictionsOfUser(db, "user-1");
+
+    expect(predictionFindMany.mock.calls[0]?.[0].orderBy).toEqual({
+      game: { startsAt: "desc" },
+    });
+  });
+
+  it("lit le côté choisi et le match complet avec ses équipes", async () => {
+    const { db, predictionFindMany } = createFakeDb();
+
+    await getSeasonPredictionsOfUser(db, "user-1");
+
+    const teamSelect = { id: true, name: true, abbreviation: true, conference: true };
+    expect(predictionFindMany.mock.calls[0]?.[0].select).toEqual({
+      pick: true,
+      game: {
+        select: {
+          id: true,
+          startsAt: true,
+          status: true,
+          homeScore: true,
+          visitorScore: true,
+          isNbaCupFinal: true,
+          homeTeam: { select: teamSelect },
+          visitorTeam: { select: teamSelect },
+        },
+      },
+    });
+  });
+
+  it("renvoie les lignes telles que la base les donne", async () => {
+    const row = {
+      pick: "home",
+      game: {
+        id: 42,
+        startsAt: STARTS_AT,
+        status: "final",
+        homeScore: 110,
+        visitorScore: 102,
+        isNbaCupFinal: false,
+        homeTeam: TEAM,
+        visitorTeam: { ...TEAM, id: 2, name: "Boston Celtics", abbreviation: "BOS" },
+      },
+    };
+    const { db } = createFakeDb([row]);
+
+    expect(await getSeasonPredictionsOfUser(db, "user-1")).toEqual([row]);
   });
 });

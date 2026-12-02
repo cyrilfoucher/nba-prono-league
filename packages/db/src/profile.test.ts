@@ -5,7 +5,7 @@ import { getProfileOfUser } from "./profile";
 
 const CREATED_AT = new Date("2026-11-30T15:00:00.000Z");
 
-const USER = { createdAt: CREATED_AT };
+const USER = { email: "joueur@example.com", createdAt: CREATED_AT };
 
 const LEAGUE_ROW = {
   id: "league-1",
@@ -29,15 +29,16 @@ function createFakeDb(user: unknown, leagueRows: unknown[] = []) {
 }
 
 describe("getProfileOfUser", () => {
-  it("renvoie la date d'inscription et les ligues du joueur", async () => {
+  it("renvoie l'e-mail, la date d'inscription et les ligues du joueur", async () => {
     const { db, findUnique, findMany } = createFakeDb(USER, [LEAGUE_ROW]);
 
     const result = await getProfileOfUser(db, "user-1");
 
     expect(findUnique.mock.calls[0]?.[0].where).toEqual({ id: "user-1" });
-    expect(findUnique.mock.calls[0]?.[0].select).toEqual({ createdAt: true });
+    expect(findUnique.mock.calls[0]?.[0].select).toEqual({ email: true, createdAt: true });
     expect(findMany.mock.calls[0]?.[0].where).toEqual({ members: { some: { userId: "user-1" } } });
     expect(result).toEqual({
+      email: "joueur@example.com",
       createdAt: CREATED_AT,
       leagues: [
         {

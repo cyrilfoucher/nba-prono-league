@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 
 import { requireCurrentUser } from "../accounts/session";
+import { Button } from "../components/Button";
 import { Card } from "../components/Card";
 import { PredictionSummary } from "../pronos/PredictionSummary";
 import { AccountDetails } from "./AccountDetails";
@@ -46,7 +47,11 @@ export default async function ProfilePage({ searchParams }: ProfilePageProps) {
             <h2 id="compte" className={styles.sectionTitle}>
               Compte
             </h2>
-            <AccountDetails displayName={user.displayName} createdAt={profile.createdAt} />
+            <AccountDetails
+              displayName={user.displayName}
+              email={profile.email}
+              createdAt={profile.createdAt}
+            />
           </Card>
           <Card as="section" aria-labelledby="mes-ligues">
             <h2 id="mes-ligues" className={styles.sectionTitle}>
@@ -59,6 +64,9 @@ export default async function ProfilePage({ searchParams }: ProfilePageProps) {
               Bilan
             </h2>
             <PredictionSummary stats={stats} />
+            <Button href="/pronos" variant="secondary" className={styles.cardAction}>
+              Voir mes pronos
+            </Button>
           </Card>
         </div>
         <div className={styles.column}>

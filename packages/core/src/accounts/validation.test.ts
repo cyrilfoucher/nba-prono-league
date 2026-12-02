@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { signUpSchema, type SignUpInput } from "./validation";
+import {
+  changePasswordSchema,
+  signUpSchema,
+  type ChangePasswordInput,
+  type SignUpInput,
+} from "./validation";
 
 const USERNAME_MIN_MESSAGE = "Un minimum de trois caractères est requis";
 const USERNAME_MAX_MESSAGE = "Un maximum de 20 caractères est autorisé";
@@ -8,6 +13,8 @@ const USERNAME_PATTERN_MESSAGE =
 const EMAIL_MESSAGE = "Adresse email invalide";
 const PASSWORD_MIN_MESSAGE = "Un minimum de 12 caractères est requis";
 const PASSWORD_MAX_MESSAGE = "Le mot de passe ne peut dépasser 128 caractères";
+const CURRENT_PASSWORD_REQUIRED_MESSAGE = "La saisie du mot de passe actuel est requise";
+const CONFIRMATION_MESSAGE = "La confirmation doit être identique au nouveau mot de passe";
 
 const validInput: SignUpInput = {
   username: "Joueur_1",
@@ -123,5 +130,124 @@ describe("signUpSchema", () => {
     it("n'impose aucune règle de composition", () => {
       expect(messagesFor("password", "abcdefghijkl")).toEqual([]);
     });
+  });
+});
+
+const validChangePassword: ChangePasswordInput = {
+  currentPassword: "ancien-mot-de-passe",
+  newPassword: "nouveau-mot-de-passe",
+  confirmation: "nouveau-mot-de-passe",
+};
+
+// Toutes les erreurs du schéma, avec le champ concerné.
+function changePasswordIssues(
+  input: Partial<ChangePasswordInput>,
+): { field: PropertyKey | undefined; message: string }[] {
+  const result = changePasswordSchema.safeParse({ ...validChangePassword, ...input });
+  if (result.success) {
+    return [];
+  }
+  return result.error.issues.map((issue) => ({ field: issue.path[0], message: issue.message }));
+}
+
+describe("changePasswordSchema", () => {
+  it("accepte un changement valide et renvoie les valeurs inchangées", () => {
+    const result = changePasswordSchema.safeParse(validChangePassword);
+    expect(result.success).toBe(true);
+    expect(result.data).toEqual(validChangePassword);
+  });
+
+  describe("confirmation", () => {
+    it("refuse une confirmation différente, avec une seule erreur sur la confirmation", () => {
+      const result = changePasswordSchema.safeParse({
+        ...validChangePassword,
+        confirmation: "autre-mot-de-passe",
+      });
+      expect(result.success).toBe(false);
+      expect(result.error?.issues).toHaveLength(1);
+      expect(result.error?.issues[0]?.path).toEqual(["confirmation"]);
+      expect(result.error?.issues[0]?.message).toBe(CONFIRMATION_MESSAGE);
+    });
+
+    it("refuse une confirmation vide", () => {
+      expect(changePasswordIssues({ confirmation: "" })).toEqual([
+        { field: "confirmation", message: CONFIRMATION_MESSAGE },
+      ]);
+    });
+
+    it("compare les mots de passe tels quels, espaces compris", () => {
+      expect(changePasswordIssues({ confirmation: `${validChangePassword.newPassword} ` })).toEqual(
+        [{ field: "confirmation", message: CONFIRMATION_MESSAGE }],
+      );
+    });
+
+    // Zod 4 vérifie la confirmation même si un champ échoue sur une règle (longueur) :
+    // les deux erreurs s'affichent ensemble.
+    it("signale la confirmation en plus d'un nouveau mot de passe trop court", () => {
+      expect(changePasswordIssues({ newPassword: "a".repeat(11), confirmation: "autre" })).toEqual([
+        { field: "newPassword", message: PASSWORD_MIN_MESSAGE },
+        { field: "confirmation", message: CONFIRMATION_MESSAGE },
+      ]);
+    });
+
+    // En revanche, si un champ manque (mauvais type), zod 4 n'exécute pas la vérification
+    // de la confirmation : elle n'est signalée qu'une fois ce champ fourni.
+    it("ne signale pas la confirmation quand un champ manque", () => {
+      const result = changePasswordSchema.safeParse({
+        newPassword: validChangePassword.newPassword,
+        confirmation: "autre-mot-de-passe",
+      });
+      expect(result.success).toBe(false);
+      expect(result.error?.issues.map((issue) => issue.path)).toEqual([["currentPassword"]]);
+    });
+  });
+
+  describe("nouveau mot de passe", () => {
+    it("refuse 11 caractères", () => {
+      const newPassword = "a".repeat(11);
+      expect(changePasswordIssues({ newPassword, confirmation: newPassword })).toEqual([
+        { field: "newPassword", message: PASSWORD_MIN_MESSAGE },
+      ]);
+    });
+
+    it("accepte 12 caractères", () => {
+      const newPassword = "a".repeat(12);
+      expect(changePasswordIssues({ newPassword, confirmation: newPassword })).toEqual([]);
+    });
+
+    it("accepte 128 caractères", () => {
+      const newPassword = "a".repeat(128);
+      expect(changePasswordIssues({ newPassword, confirmation: newPassword })).toEqual([]);
+    });
+
+    it("refuse 129 caractères", () => {
+      const newPassword = "a".repeat(129);
+      expect(changePasswordIssues({ newPassword, confirmation: newPassword })).toEqual([
+        { field: "newPassword", message: PASSWORD_MAX_MESSAGE },
+      ]);
+    });
+  });
+
+  describe("mot de passe actuel", () => {
+    it("refuse un mot de passe actuel vide", () => {
+      expect(changePasswordIssues({ currentPassword: "" })).toEqual([
+        { field: "currentPassword", message: CURRENT_PASSWORD_REQUIRED_MESSAGE },
+      ]);
+    });
+
+    // Seule la présence est vérifiée : un ancien mot de passe plus court que les règles
+    // actuelles doit rester utilisable pour en changer.
+    it("accepte un mot de passe actuel d'un seul caractère", () => {
+      expect(changePasswordIssues({ currentPassword: "a" })).toEqual([]);
+    });
+  });
+
+  it("refuse un champ manquant", () => {
+    const result = changePasswordSchema.safeParse({
+      currentPassword: validChangePassword.currentPassword,
+      newPassword: validChangePassword.newPassword,
+    });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([["confirmation"]]);
   });
 });

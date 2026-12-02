@@ -23,3 +23,16 @@ export const signUpSchema = z.object({
 });
 
 export type SignUpInput = z.infer<typeof signUpSchema>;
+
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, "La saisie du mot de passe actuel est requise"),
+    newPassword: signUpSchema.shape.password,
+    confirmation: z.string(),
+  })
+  .refine((data) => data.newPassword === data.confirmation, {
+    message: "La confirmation doit être identique au nouveau mot de passe",
+    path: ["confirmation"],
+  });
+
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;

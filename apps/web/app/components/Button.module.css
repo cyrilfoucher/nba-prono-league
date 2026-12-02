@@ -35,6 +35,13 @@
   border-color: var(--color-accent);
 }
 
+/* Action destructrice et irréversible. */
+.danger {
+  padding: var(--space-3) var(--space-5);
+  background: var(--color-loss);
+  color: var(--color-on-danger);
+}
+
 .icon {
   padding: 0;
   background: transparent;

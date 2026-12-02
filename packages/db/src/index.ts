@@ -4,9 +4,11 @@ export { getFinalGamesOfSeason, getGamesOfDay, saveGames } from "./games";
 export {
   getFinalPredictionsOfUsers,
   getPredictionsOfUser,
+  getSeasonPredictionsOfUser,
   savePrediction,
   type FinalPredictions,
   type SavePredictionResult,
+  type SeasonPrediction,
   type UserPrediction,
 } from "./predictions";
 export { consumeRateLimit, type RateLimitResult } from "./rate-limit";
@@ -15,10 +17,13 @@ export {
   getLeagueByInviteCode,
   getLeagueForMember,
   getLeaguesOfUser,
+  getLeagueStandingsOfUser,
   joinLeague,
   type JoinLeagueResult,
   type LeagueDetail,
   type LeagueInvitation,
   type LeagueMemberView,
+  type LeagueStandingsData,
+  type LeagueStandingsLeague,
   type LeagueSummary,
 } from "./leagues";

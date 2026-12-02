@@ -3,9 +3,8 @@ import type { Team } from "@repo/core";
 import { Badge } from "../components/Badge";
 import { classNames } from "../components/class-names";
 import { getTeamColors } from "./team-colors";
+import type { TeamResult } from "./team-result";
 import styles from "./TeamLine.module.css";
-
-export type TeamResult = "winner" | "loser" | "none";
 
 interface TeamLineProps {
   team: Team;

@@ -8,14 +8,8 @@ import { GameStatusLabel } from "./GameStatusLabel";
 import { PredictionPicker, type PickerTeam } from "./PredictionPicker";
 import { PredictionResultLabel } from "./PredictionResultLabel";
 import { getTeamColors } from "./team-colors";
-import { TeamLine, type TeamResult } from "./TeamLine";
-
-function resultOf(side: GameSide, winner: GameSide | null): TeamResult {
-  if (winner === null) {
-    return "none";
-  }
-  return side === winner ? "winner" : "loser";
-}
+import { TeamLine } from "./TeamLine";
+import { getTeamResult } from "./team-result";
 
 interface GameCardProps {
   game: Game;
@@ -81,14 +75,14 @@ export function GameCard(props: GameCardProps) {
           sideLabel="domicile"
           score={game.homeScore}
           showScore={showScore}
-          result={resultOf("home", winner)}
+          result={getTeamResult("home", winner)}
         />
         <TeamLine
           team={visitorTeam}
           sideLabel="extérieur"
           score={game.visitorScore}
           showScore={showScore}
-          result={resultOf("visitor", winner)}
+          result={getTeamResult("visitor", winner)}
         />
       </ul>
       {prediction !== null && <div className={styles.prediction}>{prediction}</div>}

@@ -11,18 +11,36 @@ describe("toRankingRows", () => {
 
   it("ajoute le pseudo et le rôle de créateur sans toucher aux points ni au rang", () => {
     const entries: RankingEntry[] = [
-      { userId: "b", points: 3, predictionCount: 4, rank: 1 },
-      { userId: "a", points: 1, predictionCount: 2, rank: 2 },
+      { userId: "b", points: 3, predictionCount: 4, rank: 1, isTied: false },
+      { userId: "a", points: 1, predictionCount: 2, rank: 2, isTied: false },
     ];
 
     expect(toRankingRows(entries, members)).toEqual([
-      { userId: "b", username: "Bruno", isCreator: false, points: 3, predictionCount: 4, rank: 1 },
-      { userId: "a", username: "Alice", isCreator: true, points: 1, predictionCount: 2, rank: 2 },
+      {
+        userId: "b",
+        username: "Bruno",
+        isCreator: false,
+        points: 3,
+        predictionCount: 4,
+        rank: 1,
+        isTied: false,
+      },
+      {
+        userId: "a",
+        username: "Alice",
+        isCreator: true,
+        points: 1,
+        predictionCount: 2,
+        rank: 2,
+        isTied: false,
+      },
     ]);
   });
 
   it("ignore une ligne dont le joueur n'est plus membre", () => {
-    const entries: RankingEntry[] = [{ userId: "z", points: 5, predictionCount: 5, rank: 1 }];
+    const entries: RankingEntry[] = [
+      { userId: "z", points: 5, predictionCount: 5, rank: 1, isTied: false },
+    ];
 
     expect(toRankingRows(entries, members)).toEqual([]);
   });

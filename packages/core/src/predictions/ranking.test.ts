@@ -66,8 +66,8 @@ describe("getLeagueRanking", () => {
     );
 
     expect(ranking).toEqual([
-      { userId: "alice", points: 1, predictionCount: 1, rank: 1 },
-      { userId: "bob", points: 0, predictionCount: 1, rank: 2 },
+      { userId: "alice", points: 1, predictionCount: 1, rank: 1, isTied: false },
+      { userId: "bob", points: 0, predictionCount: 1, rank: 2, isTied: false },
     ]);
   });
 
@@ -112,16 +112,30 @@ describe("getLeagueRanking", () => {
     );
 
     expect(ranking.map((e) => e.rank)).toEqual([1, 2, 2, 4]);
-    expect(byUser(ranking, "a")).toEqual({ userId: "a", points: 3, predictionCount: 3, rank: 1 });
+    expect(byUser(ranking, "a")).toEqual({
+      userId: "a",
+      points: 3,
+      predictionCount: 3,
+      rank: 1,
+      isTied: false,
+    });
     expect(byUser(ranking, "b").rank).toBe(2);
     expect(byUser(ranking, "c").rank).toBe(2);
-    expect(byUser(ranking, "d")).toEqual({ userId: "d", points: 1, predictionCount: 3, rank: 4 });
+    expect(ranking.map((e) => e.isTied)).toEqual([false, true, true, false]);
+    expect(byUser(ranking, "d")).toEqual({
+      userId: "d",
+      points: 1,
+      predictionCount: 3,
+      rank: 4,
+      isTied: false,
+    });
   });
 
   it("donne le rang 1 à tout le monde quand tous les membres sont à égalité", () => {
     const ranking = getLeagueRanking([member("a"), member("b"), member("c")], [], fixtureGames);
 
     expect(ranking.map((e) => e.rank)).toEqual([1, 1, 1]);
+    expect(ranking.map((e) => e.isTied)).toEqual([true, true, true]);
   });
 
   it("ignore un match commencé avant l'arrivée du membre, compte celui commencé après", () => {
@@ -134,7 +148,9 @@ describe("getLeagueRanking", () => {
       fixtureGames,
     );
 
-    expect(ranking).toEqual([{ userId: "tardif", points: 1, predictionCount: 1, rank: 1 }]);
+    expect(ranking).toEqual([
+      { userId: "tardif", points: 1, predictionCount: 1, rank: 1, isTied: false },
+    ]);
   });
 
   it("ignore un mauvais prono sur un match commencé avant l'arrivée (predictionCount)", () => {
@@ -146,7 +162,9 @@ describe("getLeagueRanking", () => {
       fixtureGames,
     );
 
-    expect(ranking).toEqual([{ userId: "tardif", points: 0, predictionCount: 0, rank: 1 }]);
+    expect(ranking).toEqual([
+      { userId: "tardif", points: 0, predictionCount: 0, rank: 1, isTied: false },
+    ]);
   });
 
   it("applique la date d'arrivée propre à chaque membre", () => {
@@ -168,7 +186,9 @@ describe("getLeagueRanking", () => {
 
       const ranking = getLeagueRanking([member("alice")], [pick("alice", game, "home")], [game]);
 
-      expect(ranking).toEqual([{ userId: "alice", points: 0, predictionCount: 0, rank: 1 }]);
+      expect(ranking).toEqual([
+        { userId: "alice", points: 0, predictionCount: 0, rank: 1, isTied: false },
+      ]);
     },
   );
 
@@ -178,7 +198,9 @@ describe("getLeagueRanking", () => {
 
     const ranking = getLeagueRanking([member("alice")], [pick("alice", game, "home")], [game]);
 
-    expect(ranking).toEqual([{ userId: "alice", points: 0, predictionCount: 0, rank: 1 }]);
+    expect(ranking).toEqual([
+      { userId: "alice", points: 0, predictionCount: 0, rank: 1, isTied: false },
+    ]);
   });
 
   it("ne compte pas un match final à égalité (donnée erronée, sans vainqueur)", () => {
@@ -187,7 +209,9 @@ describe("getLeagueRanking", () => {
 
     const ranking = getLeagueRanking([member("alice")], [pick("alice", game, "home")], [game]);
 
-    expect(ranking).toEqual([{ userId: "alice", points: 0, predictionCount: 0, rank: 1 }]);
+    expect(ranking).toEqual([
+      { userId: "alice", points: 0, predictionCount: 0, rank: 1, isTied: false },
+    ]);
   });
 
   it("fait apparaître un membre sans prono avec 0 point et 0 prono", () => {
@@ -198,8 +222,8 @@ describe("getLeagueRanking", () => {
     );
 
     expect(ranking).toEqual([
-      { userId: "actif", points: 1, predictionCount: 1, rank: 1 },
-      { userId: "muet", points: 0, predictionCount: 0, rank: 2 },
+      { userId: "actif", points: 1, predictionCount: 1, rank: 1, isTied: false },
+      { userId: "muet", points: 0, predictionCount: 0, rank: 2, isTied: false },
     ]);
   });
 
@@ -210,7 +234,9 @@ describe("getLeagueRanking", () => {
       fixtureGames,
     );
 
-    expect(ranking).toEqual([{ userId: "alice", points: 1, predictionCount: 1, rank: 1 }]);
+    expect(ranking).toEqual([
+      { userId: "alice", points: 1, predictionCount: 1, rank: 1, isTied: false },
+    ]);
   });
 
   it("ignore un prono sur un match absent de la liste", () => {
@@ -220,7 +246,9 @@ describe("getLeagueRanking", () => {
       [atlDet],
     );
 
-    expect(ranking).toEqual([{ userId: "alice", points: 1, predictionCount: 1, rank: 1 }]);
+    expect(ranking).toEqual([
+      { userId: "alice", points: 1, predictionCount: 1, rank: 1, isTied: false },
+    ]);
   });
 
   it("renvoie une liste vide pour une ligue sans membre", () => {

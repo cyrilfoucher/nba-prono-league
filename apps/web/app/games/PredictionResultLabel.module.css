@@ -18,3 +18,7 @@
 .wrong {
   color: var(--color-loss);
 }
+
+.pending {
+  color: var(--color-text-muted);
+}

@@ -2,6 +2,7 @@ import {
   getParisDayRange,
   isPredictionOpen,
   SEASON_START,
+  type Game,
   type GameSide,
   type RankingGame,
   type RankingPrediction,
@@ -113,4 +114,39 @@ export async function getFinalPredictionsOfUsers(
     predictions.push(prediction);
   }
   return { predictions, games: [...games.values()] };
+}
+
+export interface SeasonPrediction {
+  pick: GameSide;
+  game: Game;
+}
+
+const TEAM_SELECT = { id: true, name: true, abbreviation: true, conference: true } as const;
+
+// Tous les pronostics du joueur sur la saison en cours, quel que soit le statut du match,
+// du match le plus récent au plus ancien.
+export async function getSeasonPredictionsOfUser(
+  db: PrismaClient,
+  userId: string,
+): Promise<SeasonPrediction[]> {
+  const { start } = getParisDayRange(SEASON_START);
+  return db.prediction.findMany({
+    where: { userId, game: { startsAt: { gte: start } } },
+    select: {
+      pick: true,
+      game: {
+        select: {
+          id: true,
+          startsAt: true,
+          status: true,
+          homeScore: true,
+          visitorScore: true,
+          isNbaCupFinal: true,
+          homeTeam: { select: TEAM_SELECT },
+          visitorTeam: { select: TEAM_SELECT },
+        },
+      },
+    },
+    orderBy: { game: { startsAt: "desc" } },
+  });
 }

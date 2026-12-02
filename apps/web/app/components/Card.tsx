@@ -13,6 +13,7 @@ interface CardProps {
   accent?: string;
   className?: string;
   "aria-label"?: string;
+  "aria-labelledby"?: string;
 }
 
 export function Card({ children, as: Element = "div", accent, className, ...rest }: CardProps) {

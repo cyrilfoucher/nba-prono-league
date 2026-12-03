@@ -46,3 +46,20 @@ export {
   type PredictionStats,
   type StatsPrediction,
 } from "./predictions/stats";
+export {
+  clampHistoryPage,
+  DEFAULT_HISTORY_PAGE_SIZE,
+  DEFAULT_HISTORY_RESULT_FILTER,
+  DEFAULT_HISTORY_SORT,
+  getHistoryPageCount,
+  HISTORY_PAGE_SIZES,
+  HISTORY_RESULT_FILTERS,
+  HISTORY_SORTS,
+  parseHistoryPage,
+  parseHistoryPageSize,
+  parseHistoryResultFilter,
+  parseHistorySort,
+  type HistoryPageSize,
+  type HistoryResultFilter,
+  type HistorySort,
+} from "./predictions/history";

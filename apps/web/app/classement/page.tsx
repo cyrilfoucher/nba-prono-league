@@ -1,9 +1,8 @@
 import { getStandings } from "@repo/core";
 import { getFinalGamesOfSeason, prisma } from "@repo/db";
-import Link from "next/link";
 import { connection } from "next/server";
 
-import { classNames } from "../components/class-names";
+import { PillLink } from "../components/PillLink";
 import styles from "./page.module.css";
 import { StandingsTable } from "./StandingsTable";
 
@@ -22,20 +21,12 @@ export default async function StandingsPage({ searchParams }: StandingsPageProps
     <div className={styles.page}>
       <h1 className={styles.title}>Classement NBA</h1>
       <nav className={styles.tabs} aria-label="Type de classement">
-        <Link
-          href="/classement"
-          className={classNames(styles.tab, !isLeague && styles.tabActive)}
-          aria-current={isLeague ? undefined : "page"}
-        >
+        <PillLink href="/classement" selected={!isLeague}>
           Conférences
-        </Link>
-        <Link
-          href="/classement?vue=ligue"
-          className={classNames(styles.tab, isLeague && styles.tabActive)}
-          aria-current={isLeague ? "page" : undefined}
-        >
+        </PillLink>
+        <PillLink href="/classement?vue=ligue" selected={isLeague}>
           Toute la NBA
-        </Link>
+        </PillLink>
       </nav>
       {isLeague ? (
         <StandingsTable

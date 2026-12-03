@@ -1,11 +1,29 @@
-import { getLeagueRanking, getPredictionStats } from "@repo/core";
-import { getLeagueStandingsOfUser, getSeasonPredictionsOfUser, prisma } from "@repo/db";
+import {
+  DEFAULT_HISTORY_RESULT_FILTER,
+  getLeagueRanking,
+  getPredictionStats,
+  parseHistoryPage,
+  parseHistoryPageSize,
+  parseHistoryResultFilter,
+  parseHistorySort,
+} from "@repo/core";
+import {
+  getLeagueStandingsOfUser,
+  getPredictionHistoryOfUser,
+  getSeasonPredictionsOfUser,
+  prisma,
+  type PredictionHistoryOptions,
+} from "@repo/db";
 import type { Metadata } from "next";
 import { connection } from "next/server";
 
 import { requireCurrentUser } from "../accounts/session";
 import { Card } from "../components/Card";
+import { HistoryControls } from "./HistoryControls";
+import { HISTORY_ANCHOR, HISTORY_PARAMS, historyHref } from "./history-href";
+import { HistoryPagination } from "./HistoryPagination";
 import { LeaguePositions, type LeaguePosition } from "./LeaguePositions";
+import { NoFilterResults } from "./NoFilterResults";
 import { NoPredictions } from "./NoPredictions";
 import styles from "./page.module.css";
 import { PredictionList } from "./PredictionList";
@@ -15,13 +33,34 @@ export const metadata: Metadata = {
   title: "Mes pronos · PronoLeague",
 };
 
-export default async function PredictionsPage() {
+type SearchParams = Record<string, string | string[] | undefined>;
+
+interface PredictionsPageProps {
+  searchParams: Promise<SearchParams>;
+}
+
+// Un paramètre répété (?tri=a&tri=b) est ambigu : on le traite comme absent.
+function readParam(searchParams: SearchParams, name: string): string | undefined {
+  const value = searchParams[name];
+  return typeof value === "string" ? value : undefined;
+}
+
+export default async function PredictionsPage({ searchParams }: PredictionsPageProps) {
   await connection();
   const user = await requireCurrentUser("/pronos");
-  const [seasonPredictions, standings] = await Promise.all([
+  const params = await searchParams;
+  const requested: PredictionHistoryOptions = {
+    page: parseHistoryPage(readParam(params, HISTORY_PARAMS.page)),
+    pageSize: parseHistoryPageSize(readParam(params, HISTORY_PARAMS.pageSize)),
+    filter: parseHistoryResultFilter(readParam(params, HISTORY_PARAMS.filter)),
+    sort: parseHistorySort(readParam(params, HISTORY_PARAMS.sort)),
+  };
+  const [seasonPredictions, history, standings] = await Promise.all([
     getSeasonPredictionsOfUser(prisma, user.id),
+    getPredictionHistoryOfUser(prisma, user.id, requested),
     getLeagueStandingsOfUser(prisma, user.id),
   ]);
+  const query: PredictionHistoryOptions = { ...requested, page: history.page };
 
   const positions: LeaguePosition[] = [];
   for (const league of standings.leagues) {
@@ -57,14 +96,30 @@ export default async function PredictionsPage() {
             <PredictionSummary stats={stats} />
           </Card>
         </div>
-        <Card as="section" aria-labelledby="historique">
-          <h2 id="historique" className={styles.sectionTitle}>
+        <Card as="section" aria-labelledby={HISTORY_ANCHOR}>
+          <h2 id={HISTORY_ANCHOR} className={styles.sectionTitle}>
             Historique
           </h2>
           {seasonPredictions.length === 0 ? (
             <NoPredictions />
           ) : (
-            <PredictionList predictions={seasonPredictions} />
+            <>
+              <HistoryControls query={query} />
+              {history.total === 0 ? (
+                <NoFilterResults
+                  clearFilterHref={historyHref({
+                    ...query,
+                    filter: DEFAULT_HISTORY_RESULT_FILTER,
+                    page: 1,
+                  })}
+                />
+              ) : (
+                <>
+                  <PredictionList predictions={history.predictions} />
+                  <HistoryPagination query={query} pageCount={history.pageCount} />
+                </>
+              )}
+            </>
           )}
         </Card>
       </div>

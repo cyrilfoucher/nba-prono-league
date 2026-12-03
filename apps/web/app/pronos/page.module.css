@@ -29,7 +29,9 @@
   gap: var(--space-6);
 }
 
+/* Les liens de l'historique visent ce titre : il doit s'arrêter sous l'en-tête fixe. */
 .sectionTitle {
+  scroll-margin-top: calc(var(--header-height) + var(--space-4));
   margin-bottom: var(--space-4);
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-bold);

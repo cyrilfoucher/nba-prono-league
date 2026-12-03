@@ -4,7 +4,7 @@ import { PredictionItem } from "./PredictionItem";
 import styles from "./PredictionList.module.css";
 
 interface PredictionListProps {
-  // Déjà triés par la base, du plus récent au plus ancien.
+  // Déjà triés par la base, dans l’ordre choisi.
   predictions: SeasonPrediction[];
 }
 

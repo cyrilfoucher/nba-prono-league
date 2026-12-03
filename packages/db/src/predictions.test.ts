@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { Prisma, type PrismaClient } from "./generated/prisma/client";
 import {
   getFinalPredictionsOfUsers,
+  getPredictionHistoryOfUser,
   getPredictionsOfUser,
   getSeasonPredictionsOfUser,
   savePrediction,
@@ -290,5 +291,142 @@ describe("getSeasonPredictionsOfUser", () => {
     const { db } = createFakeDb([row]);
 
     expect(await getSeasonPredictionsOfUser(db, "user-1")).toEqual([row]);
+  });
+});
+
+describe("getPredictionHistoryOfUser", () => {
+  const HOME_SCORE_REF = { modelName: "Game", name: "homeScore" };
+  const VISITOR_SCORE_REF = { modelName: "Game", name: "visitorScore" };
+  const SEASON_WHERE = {
+    userId: "user-1",
+    game: { startsAt: { gte: getParisDayRange(SEASON_START).start } },
+  };
+  const DEFAULT_OPTIONS = { page: 1, pageSize: 10, filter: "tous", sort: "recents" } as const;
+
+  function createFakeDb(total = 0) {
+    const predictionCount = vi.fn<(args: Prisma.PredictionCountArgs) => Promise<number>>(() =>
+      Promise.resolve(total),
+    );
+    const predictionFindMany = vi.fn<(args: Prisma.PredictionFindManyArgs) => Promise<unknown>>(
+      () => Promise.resolve([]),
+    );
+    // Seuls count, findMany et les références de colonnes de Game servent ici.
+    const db = {
+      game: { fields: { homeScore: HOME_SCORE_REF, visitorScore: VISITOR_SCORE_REF } },
+      prediction: { count: predictionCount, findMany: predictionFindMany },
+    } as unknown as PrismaClient;
+    return { db, predictionCount, predictionFindMany };
+  }
+
+  async function getWheres(filter: "tous" | "bons" | "rates" | "en-attente") {
+    const { db, predictionCount, predictionFindMany } = createFakeDb(5);
+    await getPredictionHistoryOfUser(db, "user-1", { ...DEFAULT_OPTIONS, filter });
+    return {
+      countWhere: predictionCount.mock.calls[0]?.[0].where,
+      findManyWhere: predictionFindMany.mock.calls[0]?.[0].where,
+    };
+  }
+
+  it("filtre « tous » : seulement les pronostics du joueur sur la saison", async () => {
+    const { countWhere, findManyWhere } = await getWheres("tous");
+
+    const expected = { AND: [SEASON_WHERE, {}] };
+    expect(countWhere).toEqual(expected);
+    expect(findManyWhere).toEqual(expected);
+  });
+
+  it("filtre « bons » : match terminé et le côté choisi a marqué plus de points", async () => {
+    const { countWhere, findManyWhere } = await getWheres("bons");
+
+    const expected = {
+      AND: [
+        SEASON_WHERE,
+        {
+          OR: [
+            { pick: "home", game: { status: "final", homeScore: { gt: VISITOR_SCORE_REF } } },
+            { pick: "visitor", game: { status: "final", visitorScore: { gt: HOME_SCORE_REF } } },
+          ],
+        },
+      ],
+    };
+    expect(countWhere).toEqual(expected);
+    expect(findManyWhere).toEqual(expected);
+  });
+
+  it("filtre « rates » : match terminé et le côté choisi a marqué moins de points", async () => {
+    const { countWhere, findManyWhere } = await getWheres("rates");
+
+    const expected = {
+      AND: [
+        SEASON_WHERE,
+        {
+          OR: [
+            { pick: "home", game: { status: "final", homeScore: { lt: VISITOR_SCORE_REF } } },
+            { pick: "visitor", game: { status: "final", visitorScore: { lt: HOME_SCORE_REF } } },
+          ],
+        },
+      ],
+    };
+    expect(countWhere).toEqual(expected);
+    expect(findManyWhere).toEqual(expected);
+  });
+
+  it("filtre « en-attente » : tout match qui n'est pas terminé", async () => {
+    const { countWhere, findManyWhere } = await getWheres("en-attente");
+
+    const expected = { AND: [SEASON_WHERE, { game: { status: { not: "final" } } }] };
+    expect(countWhere).toEqual(expected);
+    expect(findManyWhere).toEqual(expected);
+  });
+
+  it("tri « recents » : du plus récent au plus ancien, départagé par l'id du match", async () => {
+    const { db, predictionFindMany } = createFakeDb(5);
+
+    await getPredictionHistoryOfUser(db, "user-1", { ...DEFAULT_OPTIONS, sort: "recents" });
+
+    expect(predictionFindMany.mock.calls[0]?.[0].orderBy).toEqual([
+      { game: { startsAt: "desc" } },
+      { game: { id: "desc" } },
+    ]);
+  });
+
+  it("tri « anciens » : du plus ancien au plus récent, départagé par l'id du match", async () => {
+    const { db, predictionFindMany } = createFakeDb(5);
+
+    await getPredictionHistoryOfUser(db, "user-1", { ...DEFAULT_OPTIONS, sort: "anciens" });
+
+    expect(predictionFindMany.mock.calls[0]?.[0].orderBy).toEqual([
+      { game: { startsAt: "asc" } },
+      { game: { id: "asc" } },
+    ]);
+  });
+
+  it("ramène une page trop grande à la dernière page", async () => {
+    const { db, predictionFindMany } = createFakeDb(23);
+
+    const result = await getPredictionHistoryOfUser(db, "user-1", { ...DEFAULT_OPTIONS, page: 5 });
+
+    expect(result).toEqual({ predictions: [], total: 23, pageCount: 3, page: 3 });
+    expect(predictionFindMany.mock.calls[0]?.[0].skip).toBe(20);
+    expect(predictionFindMany.mock.calls[0]?.[0].take).toBe(10);
+  });
+
+  it("affiche une seule page vide quand le joueur n'a aucun pronostic", async () => {
+    const { db, predictionFindMany } = createFakeDb(0);
+
+    const result = await getPredictionHistoryOfUser(db, "user-1", DEFAULT_OPTIONS);
+
+    expect(result).toEqual({ predictions: [], total: 0, pageCount: 1, page: 1 });
+    expect(predictionFindMany.mock.calls[0]?.[0].skip).toBe(0);
+  });
+
+  it("saute les pronostics des pages précédentes", async () => {
+    const { db, predictionFindMany } = createFakeDb(23);
+
+    const result = await getPredictionHistoryOfUser(db, "user-1", { ...DEFAULT_OPTIONS, page: 2 });
+
+    expect(result.page).toBe(2);
+    expect(predictionFindMany.mock.calls[0]?.[0].skip).toBe(10);
+    expect(predictionFindMany.mock.calls[0]?.[0].take).toBe(10);
   });
 });

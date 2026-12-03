@@ -3,10 +3,13 @@ export type { PrismaClient } from "./generated/prisma/client";
 export { getFinalGamesOfSeason, getGamesOfDay, saveGames } from "./games";
 export {
   getFinalPredictionsOfUsers,
+  getPredictionHistoryOfUser,
   getPredictionsOfUser,
   getSeasonPredictionsOfUser,
   savePrediction,
   type FinalPredictions,
+  type PredictionHistoryOptions,
+  type PredictionHistoryPage,
   type SavePredictionResult,
   type SeasonPrediction,
   type UserPrediction,

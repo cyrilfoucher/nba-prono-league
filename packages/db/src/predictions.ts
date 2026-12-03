@@ -1,14 +1,19 @@
 import {
+  clampHistoryPage,
+  getHistoryPageCount,
   getParisDayRange,
   isPredictionOpen,
   SEASON_START,
   type Game,
   type GameSide,
+  type HistoryPageSize,
+  type HistoryResultFilter,
+  type HistorySort,
   type RankingGame,
   type RankingPrediction,
 } from "@repo/core";
 
-import type { PrismaClient } from "./generated/prisma/client";
+import type { Prisma, PrismaClient } from "./generated/prisma/client";
 import { isUniqueViolation } from "./prisma-errors";
 
 export type SavePredictionResult =
@@ -123,6 +128,22 @@ export interface SeasonPrediction {
 
 const TEAM_SELECT = { id: true, name: true, abbreviation: true, conference: true } as const;
 
+const SEASON_PREDICTION_SELECT = {
+  pick: true,
+  game: {
+    select: {
+      id: true,
+      startsAt: true,
+      status: true,
+      homeScore: true,
+      visitorScore: true,
+      isNbaCupFinal: true,
+      homeTeam: { select: TEAM_SELECT },
+      visitorTeam: { select: TEAM_SELECT },
+    },
+  },
+} as const satisfies Prisma.PredictionSelect;
+
 // Tous les pronostics du joueur sur la saison en cours, quel que soit le statut du match,
 // du match le plus récent au plus ancien.
 export async function getSeasonPredictionsOfUser(
@@ -132,21 +153,77 @@ export async function getSeasonPredictionsOfUser(
   const { start } = getParisDayRange(SEASON_START);
   return db.prediction.findMany({
     where: { userId, game: { startsAt: { gte: start } } },
-    select: {
-      pick: true,
-      game: {
-        select: {
-          id: true,
-          startsAt: true,
-          status: true,
-          homeScore: true,
-          visitorScore: true,
-          isNbaCupFinal: true,
-          homeTeam: { select: TEAM_SELECT },
-          visitorTeam: { select: TEAM_SELECT },
-        },
-      },
-    },
+    select: SEASON_PREDICTION_SELECT,
     orderBy: { game: { startsAt: "desc" } },
   });
+}
+
+export interface PredictionHistoryOptions {
+  page: number;
+  pageSize: HistoryPageSize;
+  filter: HistoryResultFilter;
+  sort: HistorySort;
+}
+
+export interface PredictionHistoryPage {
+  predictions: SeasonPrediction[];
+  total: number;
+  pageCount: number;
+  page: number;
+}
+
+function getHistoryResultWhere(
+  db: PrismaClient,
+  filter: HistoryResultFilter,
+): Prisma.PredictionWhereInput {
+  const { homeScore, visitorScore } = db.game.fields;
+  switch (filter) {
+    case "tous":
+      return {};
+    case "en-attente":
+      return { game: { status: { not: "final" } } };
+    case "bons":
+      return {
+        OR: [
+          { pick: "home", game: { status: "final", homeScore: { gt: visitorScore } } },
+          { pick: "visitor", game: { status: "final", visitorScore: { gt: homeScore } } },
+        ],
+      };
+    case "rates":
+      return {
+        OR: [
+          { pick: "home", game: { status: "final", homeScore: { lt: visitorScore } } },
+          { pick: "visitor", game: { status: "final", visitorScore: { lt: homeScore } } },
+        ],
+      };
+  }
+}
+
+// Une page de l'historique du joueur sur la saison en cours. La page demandée est ramenée à la
+// dernière page existante si elle la dépasse.
+export async function getPredictionHistoryOfUser(
+  db: PrismaClient,
+  userId: string,
+  { page, pageSize, filter, sort }: PredictionHistoryOptions,
+): Promise<PredictionHistoryPage> {
+  const { start } = getParisDayRange(SEASON_START);
+  const where: Prisma.PredictionWhereInput = {
+    AND: [{ userId, game: { startsAt: { gte: start } } }, getHistoryResultWhere(db, filter)],
+  };
+
+  const total = await db.prediction.count({ where });
+  const pageCount = getHistoryPageCount(total, pageSize);
+  const shownPage = clampHistoryPage(page, pageCount);
+
+  const dir = sort === "recents" ? "desc" : "asc";
+  const predictions = await db.prediction.findMany({
+    where,
+    select: SEASON_PREDICTION_SELECT,
+    // L'id départage deux matchs à la même heure : sans lui, l'ordre entre pages n'est pas stable.
+    orderBy: [{ game: { startsAt: dir } }, { game: { id: dir } }],
+    skip: (shownPage - 1) * pageSize,
+    take: pageSize,
+  });
+
+  return { predictions, total, pageCount, page: shownPage };
 }

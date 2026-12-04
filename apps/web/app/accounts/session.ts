@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 
+import { isDemoAccount } from "../demo/accounts";
 import { auth } from "./auth";
 import { withNextPath } from "./redirect";
 
@@ -13,6 +14,8 @@ export interface DisplayUser {
 // Réservé au serveur (pages, actions) : l'id ne part pas vers les composants clients.
 export interface CurrentUser extends DisplayUser {
   id: string;
+  // Compte de démo : certaines actions lui sont refusées (voir docs/decisions/0009).
+  isDemo: boolean;
 }
 
 export function toDisplayUser(user: CurrentUser): DisplayUser {
@@ -26,7 +29,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     return null;
   }
   const { id, displayUsername, username, name } = session.user;
-  return { id, displayName: displayUsername ?? username ?? name };
+  return { id, displayName: displayUsername ?? username ?? name, isDemo: isDemoAccount(username) };
 });
 
 // Pour une page réservée aux joueurs connectés : un visiteur part vers la connexion,

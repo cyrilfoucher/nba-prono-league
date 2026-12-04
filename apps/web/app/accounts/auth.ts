@@ -6,11 +6,31 @@ import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/a
 import { nextCookies } from "better-auth/next-js";
 import { username } from "better-auth/plugins";
 
+import {
+  DEMO_RESTRICTION_MESSAGES,
+  isDemoAccount,
+  isDemoEmail,
+  isDemoUsername,
+} from "../demo/accounts";
 import { PASSWORD_REQUIRED_MESSAGE } from "./error-messages";
 import { enforceRateLimit, RATE_LIMITED_PATHS } from "./rate-limit";
 
 const INVALID_SIGN_UP_MESSAGE = "Inscription invalide";
 const INVALID_NEW_PASSWORD_MESSAGE = "Nouveau mot de passe invalide";
+const USERNAME_TAKEN_MESSAGE = "Ce pseudo est déjà pris.";
+const EMAIL_TAKEN_MESSAGE = "Un compte existe déjà avec cet e-mail.";
+
+// Refusés au compte de démo (voir docs/decisions/0009). Mot de passe et suppression : aussi
+// dans les Server Actions. Sessions : le compte est partagé, la liste exposerait les sessions
+// (IP, navigateur, token) des autres visiteurs, et la révocation permettrait de les déconnecter.
+const DEMO_RESTRICTED_PATHS: Partial<Record<string, string>> = {
+  "/change-password": DEMO_RESTRICTION_MESSAGES.changePassword,
+  "/delete-user": DEMO_RESTRICTION_MESSAGES.deleteAccount,
+  "/list-sessions": DEMO_RESTRICTION_MESSAGES.manageSessions,
+  "/revoke-session": DEMO_RESTRICTION_MESSAGES.manageSessions,
+  "/revoke-sessions": DEMO_RESTRICTION_MESSAGES.manageSessions,
+  "/revoke-other-sessions": DEMO_RESTRICTION_MESSAGES.manageSessions,
+};
 
 const { password: passwordSchema, username: usernameSchema } = signUpSchema.shape;
 
@@ -83,8 +103,20 @@ export const auth = betterAuth({
           message: "La modification du profil n'est pas disponible.",
         });
       }
+      // Lue au plus une fois, pour le refus du compte de démo puis pour le limiteur.
+      let session: ReturnType<typeof getSessionFromCtx> | undefined;
+      const readSession = () => (session ??= getSessionFromCtx(ctx));
+      // Avant le limiteur : ce refus ne vérifie aucun mot de passe, il n'a pas à compter.
+      const demoRestriction = DEMO_RESTRICTED_PATHS[ctx.path];
+      if (demoRestriction !== undefined) {
+        // Le type de la session ne connaît pas les champs ajoutés par le plugin username.
+        const username: unknown = (await readSession())?.user.username;
+        if (isDemoAccount(typeof username === "string" ? username : null)) {
+          throw new APIError("FORBIDDEN", { message: demoRestriction });
+        }
+      }
       // auth.api.* (Server Actions) ne passe pas par le limiteur intégré de Better Auth.
-      await enforceRateLimit(ctx, async () => (await getSessionFromCtx(ctx))?.user.id ?? null);
+      await enforceRateLimit(ctx, async () => (await readSession())?.user.id ?? null);
       if (ctx.path === "/change-password") {
         const newPassword = readBodyField(ctx.body, "newPassword");
         if (typeof newPassword !== "string") {
@@ -123,6 +155,13 @@ export const auth = betterAuth({
       // Fusionné avec le body reçu (ces clés gagnent, les autres sont gardées) :
       // les noms affichés sont forcés au pseudo validé.
       const { username: validUsername } = result.data;
+      // Sinon, un inscrit au pseudo ou à l'e-mail de démo bloquerait la réinitialisation.
+      if (isDemoUsername(validUsername)) {
+        throw new APIError("BAD_REQUEST", { message: USERNAME_TAKEN_MESSAGE });
+      }
+      if (isDemoEmail(result.data.email)) {
+        throw new APIError("BAD_REQUEST", { message: EMAIL_TAKEN_MESSAGE });
+      }
       return {
         context: {
           body: { ...result.data, name: validUsername, displayUsername: validUsername },

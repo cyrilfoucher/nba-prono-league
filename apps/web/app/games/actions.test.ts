@@ -45,7 +45,11 @@ describe("savePredictionAction", () => {
     mocks.savePrediction.mockReset();
     mocks.revalidatePath.mockReset();
     mocks.requireCurrentUser.mockReset();
-    mocks.requireCurrentUser.mockResolvedValue({ id: "user-1", displayName: "Joueur_1" });
+    mocks.requireCurrentUser.mockResolvedValue({
+      id: "user-1",
+      displayName: "Joueur_1",
+      isDemo: false,
+    });
   });
 
   it.each(["", "abc", "0", "-3", "1.5", "1e3", "99999999999"])(

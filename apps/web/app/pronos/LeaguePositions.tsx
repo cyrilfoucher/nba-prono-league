@@ -1,6 +1,7 @@
 import type { RankingEntry } from "@repo/core";
 import Link from "next/link";
 
+import { EmptyState } from "../components/EmptyState";
 import { formatMemberCount } from "../ligues/format";
 import { formatPoints, formatRank } from "./format";
 import styles from "./LeaguePositions.module.css";
@@ -19,12 +20,11 @@ interface LeaguePositionsProps {
 export function LeaguePositions({ positions }: LeaguePositionsProps) {
   if (positions.length === 0) {
     return (
-      <div className={styles.empty}>
-        <p className={styles.emptyText}>Aucune ligue pour l'instant</p>
-        <Link href="/ligues" className={styles.emptyLink}>
-          Créer ou rejoindre une ligue
-        </Link>
-      </div>
+      <EmptyState
+        compact
+        message="Aucune ligue pour l'instant"
+        action={{ href: "/ligues", label: "Créer ou rejoindre une ligue" }}
+      />
     );
   }
   return (

@@ -1,6 +1,7 @@
 import type { LeagueSummary } from "@repo/db";
 import Link from "next/link";
 
+import { EmptyState } from "../components/EmptyState";
 import { CreatorBadge } from "../ligues/CreatorBadge";
 import { formatMemberCount } from "../ligues/format";
 import styles from "./ProfileLeagues.module.css";
@@ -12,12 +13,11 @@ interface ProfileLeaguesProps {
 export function ProfileLeagues({ leagues }: ProfileLeaguesProps) {
   if (leagues.length === 0) {
     return (
-      <div className={styles.empty}>
-        <p className={styles.details}>Aucune ligue pour l'instant</p>
-        <Link href="/ligues" className={styles.emptyLink}>
-          Créer ou rejoindre une ligue
-        </Link>
-      </div>
+      <EmptyState
+        compact
+        message="Aucune ligue pour l'instant"
+        action={{ href: "/ligues", label: "Créer ou rejoindre une ligue" }}
+      />
     );
   }
   return (

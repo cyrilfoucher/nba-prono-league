@@ -7,6 +7,8 @@ export type GameSide = "home" | "visitor";
 // Renvoie null tant que le match n'est pas terminé ou si un score manque.
 // Il n'y a pas de match nul en NBA (prolongations jusqu'à départager les équipes) :
 // une égalité ne peut venir que d'une donnée erronée, on renvoie alors null par sécurité.
+// Règle aussi traduite en filtre Prisma dans getHistoryResultWhere (packages/db/src/predictions.ts) :
+// toute modification ici doit y être reportée.
 export function getWinner(
   game: Pick<Game, "status" | "homeScore" | "visitorScore">,
 ): GameSide | null {

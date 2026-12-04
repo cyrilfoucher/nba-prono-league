@@ -52,25 +52,6 @@
   text-align: right;
 }
 
-.empty {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-2);
-}
-
-.emptyText {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
-}
-
-.emptyLink {
-  color: var(--color-accent-text);
-  font-weight: var(--font-weight-bold);
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .name {
     transition: none;

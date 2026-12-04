@@ -63,3 +63,4 @@ export {
   type HistoryResultFilter,
   type HistorySort,
 } from "./predictions/history";
+export { getDemoPick, getDemoScore, type DemoGame } from "./demo/picks";

@@ -172,6 +172,8 @@ export interface PredictionHistoryPage {
   page: number;
 }
 
+// Les filtres « bons » et « rates » traduisent en SQL la règle de getWinner (packages/core/src/games/winner.ts),
+// que Prisma ne peut pas appeler : toute modification de l'une doit être reportée dans l'autre.
 function getHistoryResultWhere(
   db: PrismaClient,
   filter: HistoryResultFilter,

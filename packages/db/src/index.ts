@@ -1,5 +1,11 @@
 export { prisma } from "./client";
 export type { PrismaClient } from "./generated/prisma/client";
+export {
+  DemoAccountConflictError,
+  resetDemo,
+  type ResetDemoInput,
+  type ResetDemoResult,
+} from "./demo";
 export { getFinalGamesOfSeason, getGamesOfDay, saveGames } from "./games";
 export {
   getFinalPredictionsOfUsers,
@@ -19,6 +25,7 @@ export { consumeRateLimit, type RateLimitResult } from "./rate-limit";
 export {
   createLeague,
   getLeagueByInviteCode,
+  getLeagueCreatorUsername,
   getLeagueForMember,
   getLeaguesOfUser,
   getLeagueStandingsOfUser,

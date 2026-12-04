@@ -37,6 +37,9 @@ export interface LeagueDetail {
   name: string;
   inviteCode: string;
   createdAt: Date;
+  // Pseudo exact (colonne username, en minuscules) du créateur, jamais le nom affiché ;
+  // null si le créateur a supprimé son compte.
+  creatorUsername: string | null;
   members: LeagueMemberView[];
 }
 
@@ -145,6 +148,7 @@ export async function getLeagueForMember(
   const league = await db.league.findFirst({
     where: { id: leagueId, members: { some: { userId } } },
     include: {
+      creator: { select: { username: true } },
       members: {
         include: {
           user: { select: { id: true, name: true, username: true, displayUsername: true } },
@@ -161,6 +165,7 @@ export async function getLeagueForMember(
     name: league.name,
     inviteCode: league.inviteCode,
     createdAt: league.createdAt,
+    creatorUsername: league.creator?.username ?? null,
     members: league.members.map((member) => ({
       id: member.user.id,
       username: member.user.displayUsername ?? member.user.username ?? member.user.name,
@@ -189,6 +194,19 @@ export async function getLeagueByInviteCode(
     return null;
   }
   return { id: league.id, name: league.name, memberCount: league._count.members };
+}
+
+// Pseudo (en minuscules) du créateur de la ligue qui a ce code, ou null si la ligue n'existe
+// pas ou n'a plus de créateur.
+export async function getLeagueCreatorUsername(
+  db: PrismaClient,
+  rawInviteCode: string,
+): Promise<string | null> {
+  const league = await db.league.findUnique({
+    where: { inviteCode: normalizeInviteCode(rawInviteCode) },
+    select: { creator: { select: { username: true } } },
+  });
+  return league?.creator?.username ?? null;
 }
 
 export interface LeagueStandingsLeague {

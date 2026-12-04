@@ -5,6 +5,7 @@ import { Prisma, type PrismaClient } from "./generated/prisma/client";
 import {
   createLeague,
   getLeagueByInviteCode,
+  getLeagueCreatorUsername,
   getLeagueForMember,
   getLeaguesOfUser,
   getLeagueStandingsOfUser,
@@ -271,12 +272,14 @@ describe("getLeagueForMember", () => {
     return { db, findFirst };
   }
 
+  // Créateur supprimé : creatorId et la relation creator valent null (onDelete: SetNull).
   function leagueRow(creatorId: string | null) {
     return {
       id: "league-1",
       name: "Les Dunkers",
       inviteCode: "ABC234",
       creatorId,
+      creator: creatorId === null ? null : { username: "cyril" },
       createdAt: CREATED_AT,
       members: [
         {
@@ -305,6 +308,7 @@ describe("getLeagueForMember", () => {
       name: "Les Dunkers",
       inviteCode: "ABC234",
       createdAt: CREATED_AT,
+      creatorUsername: "cyril",
       members: [
         { id: "user-1", username: "Cyril", joinedAt: CREATED_AT, isCreator: true },
         { id: "user-2", username: "marie", joinedAt: CREATED_AT, isCreator: false },
@@ -318,6 +322,26 @@ describe("getLeagueForMember", () => {
     const result = await getLeagueForMember(db, "league-1", "user-3");
 
     expect(result).toBeNull();
+  });
+
+  it("lit le pseudo exact du créateur, pas son nom affiché", async () => {
+    const { db, findFirst } = createFakeDb(leagueRow("user-1"));
+
+    const result = await getLeagueForMember(db, "league-1", "user-2");
+
+    expect(findFirst.mock.calls[0]?.[0].include?.creator).toEqual({
+      select: { username: true },
+    });
+    // displayUsername vaut « Cyril » : seule la colonne username est renvoyée.
+    expect(result?.creatorUsername).toBe("cyril");
+  });
+
+  it("renvoie creatorUsername à null quand le créateur a supprimé son compte", async () => {
+    const { db } = createFakeDb(leagueRow(null));
+
+    const result = await getLeagueForMember(db, "league-1", "user-2");
+
+    expect(result?.creatorUsername).toBeNull();
   });
 
   it("indique isCreator à false pour tous les membres d'une ligue sans créateur", async () => {
@@ -361,6 +385,55 @@ describe("getLeagueByInviteCode", () => {
     const result = await getLeagueByInviteCode(db, "ZZZZZZ");
 
     expect(result).toBeNull();
+  });
+});
+
+describe("getLeagueCreatorUsername", () => {
+  function createFakeDb(row: unknown) {
+    const findUnique = vi.fn<(args: Prisma.LeagueFindUniqueArgs) => Promise<unknown>>(() =>
+      Promise.resolve(row),
+    );
+    // getLeagueCreatorUsername n'utilise que league.findUnique.
+    const db = { league: { findUnique } } as unknown as PrismaClient;
+    return { db, findUnique };
+  }
+
+  it("renvoie le pseudo du créateur de la ligue", async () => {
+    const { db } = createFakeDb({ creator: { username: "moussa_23" } });
+
+    const result = await getLeagueCreatorUsername(db, "ABC234");
+
+    expect(result).toBe("moussa_23");
+  });
+
+  it("cherche le code normalisé et ne lit que le pseudo du créateur", async () => {
+    const { db, findUnique } = createFakeDb(null);
+
+    await getLeagueCreatorUsername(db, " abc 234 ");
+
+    expect(findUnique).toHaveBeenCalledExactlyOnceWith({
+      where: { inviteCode: "ABC234" },
+      select: { creator: { select: { username: true } } },
+    });
+  });
+
+  it("renvoie null pour un code qui ne correspond à aucune ligue", async () => {
+    const { db } = createFakeDb(null);
+
+    expect(await getLeagueCreatorUsername(db, "ZZZZZZ")).toBeNull();
+  });
+
+  it("renvoie null pour une ligue dont le créateur a supprimé son compte", async () => {
+    // creatorId passe à null à la suppression du compte (onDelete: SetNull).
+    const { db } = createFakeDb({ creator: null });
+
+    expect(await getLeagueCreatorUsername(db, "ABC234")).toBeNull();
+  });
+
+  it("renvoie null pour un créateur sans pseudo", async () => {
+    const { db } = createFakeDb({ creator: { username: null } });
+
+    expect(await getLeagueCreatorUsername(db, "ABC234")).toBeNull();
   });
 });
 

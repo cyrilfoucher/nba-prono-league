@@ -5,6 +5,7 @@ import { connection } from "next/server";
 import { requireCurrentUser } from "../accounts/session";
 import { Button } from "../components/Button";
 import { DisabledButton } from "../components/DisabledButton";
+import { EmptyState } from "../components/EmptyState";
 import { DEMO_RESTRICTION_MESSAGES } from "../demo/accounts";
 import { LeagueCard } from "./LeagueCard";
 import styles from "./page.module.css";
@@ -50,13 +51,10 @@ export default async function LeaguesPage() {
         </div>
       </div>
       {leagues.length === 0 ? (
-        <div className={styles.empty}>
-          <p className={styles.emptyTitle}>Aucune ligue pour l'instant</p>
-          <p className={styles.emptyText}>
-            Une ligue réunit des amis autour des mêmes pronostics. Il suffit d'en créer une, ou de
-            la rejoindre avec un code d'invitation.
-          </p>
-        </div>
+        <EmptyState
+          message="Aucune ligue pour l'instant"
+          description="Une ligue réunit des amis autour des mêmes pronostics. Il suffit d'en créer une, ou de la rejoindre avec un code d'invitation."
+        />
       ) : (
         <ul className={styles.list}>
           {leagues.map((league) => (

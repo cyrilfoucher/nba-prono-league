@@ -19,12 +19,11 @@ import { connection } from "next/server";
 
 import { requireCurrentUser } from "../accounts/session";
 import { Card } from "../components/Card";
+import { EmptyState } from "../components/EmptyState";
 import { HistoryControls } from "./HistoryControls";
 import { HISTORY_ANCHOR, HISTORY_PARAMS, historyHref } from "./history-href";
 import { HistoryPagination } from "./HistoryPagination";
 import { LeaguePositions, type LeaguePosition } from "./LeaguePositions";
-import { NoFilterResults } from "./NoFilterResults";
-import { NoPredictions } from "./NoPredictions";
 import styles from "./page.module.css";
 import { PredictionList } from "./PredictionList";
 import { PredictionSummary } from "./PredictionSummary";
@@ -101,17 +100,24 @@ export default async function PredictionsPage({ searchParams }: PredictionsPageP
             Historique
           </h2>
           {seasonPredictions.length === 0 ? (
-            <NoPredictions />
+            <EmptyState
+              message="Aucun pronostic pour l'instant"
+              action={{ href: "/", label: "Voir les matchs", variant: "primary" }}
+            />
           ) : (
             <>
               <HistoryControls query={query} />
               {history.total === 0 ? (
-                <NoFilterResults
-                  clearFilterHref={historyHref({
-                    ...query,
-                    filter: DEFAULT_HISTORY_RESULT_FILTER,
-                    page: 1,
-                  })}
+                <EmptyState
+                  message="Aucun prono pour ce filtre"
+                  action={{
+                    href: historyHref({
+                      ...query,
+                      filter: DEFAULT_HISTORY_RESULT_FILTER,
+                      page: 1,
+                    }),
+                    label: "Voir tous les pronos",
+                  }}
                 />
               ) : (
                 <>

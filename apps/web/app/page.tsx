@@ -3,9 +3,9 @@ import { getGamesOfDay, getPredictionsOfUser, prisma } from "@repo/db";
 
 import { withNextPath } from "./accounts/redirect";
 import { getCurrentUser } from "./accounts/session";
+import { EmptyState } from "./components/EmptyState";
 import { DemoInvite } from "./demo/DemoInvite";
 import { DayPicker, dayHref } from "./games/DayPicker";
-import { EmptyState } from "./games/EmptyState";
 import { formatLongDay } from "./games/format";
 import { GameCard } from "./games/GameCard";
 import styles from "./page.module.css";
@@ -57,7 +57,14 @@ export default async function GamesOfDayPage({ searchParams }: GamesOfDayPagePro
           ))}
         </div>
       ) : (
-        <EmptyState todayHref={day === today ? undefined : dayHref(today)} />
+        <EmptyState
+          message="Aucun match ce jour-là"
+          action={
+            day === today
+              ? undefined
+              : { href: dayHref(today), label: "Voir les matchs d’aujourd’hui" }
+          }
+        />
       )}
     </div>
   );

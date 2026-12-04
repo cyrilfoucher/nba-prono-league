@@ -4,6 +4,8 @@ import { connection } from "next/server";
 
 import { requireCurrentUser } from "../accounts/session";
 import { Button } from "../components/Button";
+import { DisabledButton } from "../components/DisabledButton";
+import { DEMO_RESTRICTION_MESSAGES } from "../demo/accounts";
 import { LeagueCard } from "./LeagueCard";
 import styles from "./page.module.css";
 
@@ -21,10 +23,30 @@ export default async function LeaguesPage() {
       <div className={styles.header}>
         <h1 className={styles.title}>Mes ligues</h1>
         <div className={styles.actions}>
-          <Button href="/ligues/creer">Créer une ligue</Button>
-          <Button href="/ligues/rejoindre" variant="secondary">
-            Rejoindre une ligue
-          </Button>
+          {user.isDemo ? (
+            <>
+              <DisabledButton
+                reason={DEMO_RESTRICTION_MESSAGES.createLeague}
+                reasonId="create-league-disabled-reason"
+              >
+                Créer une ligue
+              </DisabledButton>
+              <DisabledButton
+                variant="secondary"
+                reason={DEMO_RESTRICTION_MESSAGES.joinLeague}
+                reasonId="join-league-disabled-reason"
+              >
+                Rejoindre une ligue
+              </DisabledButton>
+            </>
+          ) : (
+            <>
+              <Button href="/ligues/creer">Créer une ligue</Button>
+              <Button href="/ligues/rejoindre" variant="secondary">
+                Rejoindre une ligue
+              </Button>
+            </>
+          )}
         </div>
       </div>
       {leagues.length === 0 ? (

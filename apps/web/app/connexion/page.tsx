@@ -5,6 +5,8 @@ import { CenteredCardPage } from "../components/CenteredCardPage";
 import { getSafeRedirectPath } from "../accounts/redirect";
 import { getCurrentUser } from "../accounts/session";
 import { SignInForm } from "../accounts/SignInForm";
+import styles from "../accounts/AccountForm.module.css";
+import { DemoSignInButton } from "../demo/DemoSignInButton";
 
 export const metadata: Metadata = {
   title: "Connexion · PronoLeague",
@@ -23,7 +25,11 @@ export default async function SignInPage({ searchParams }: SignInPageProps) {
 
   return (
     <CenteredCardPage title="Connexion">
-      <SignInForm nextPath={nextPath} />
+      <div className={styles.form}>
+        <SignInForm nextPath={nextPath} />
+        <p className={styles.switch}>Ou découvrir l'appli sans compte :</p>
+        <DemoSignInButton />
+      </div>
     </CenteredCardPage>
   );
 }

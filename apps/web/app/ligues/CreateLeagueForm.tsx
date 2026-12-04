@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useRef } from "react";
 
+import { FormError } from "../components/FormError";
 import { SubmitButton } from "../components/SubmitButton";
 import { TextField } from "../components/TextField";
 import { createLeagueAction, type CreateLeagueState } from "./actions";
@@ -27,6 +28,7 @@ export function CreateLeagueForm() {
 
   return (
     <form ref={formRef} action={formAction} className={styles.form}>
+      <FormError message={state.formError} />
       <TextField
         label="Nom de la ligue"
         name="name"

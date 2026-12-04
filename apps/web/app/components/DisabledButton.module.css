@@ -1,0 +1,12 @@
+.wrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.reason {
+  max-width: 20rem;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}

@@ -10,6 +10,7 @@ import {
   readChangePasswordValues,
   type ChangePasswordFieldErrors,
 } from "../accounts/form-data";
+import { DisabledButton } from "../components/DisabledButton";
 import { FormError } from "../components/FormError";
 import { SubmitButton } from "../components/SubmitButton";
 import { TextField } from "../components/TextField";
@@ -25,9 +26,12 @@ const passwordHint =
 
 interface ChangePasswordFormProps {
   passwordChanged: boolean;
+  // Présent quand le compte ne peut pas changer de mot de passe : seul le bouton désactivé
+  // et cette raison sont affichés.
+  disabledReason?: string;
 }
 
-export function ChangePasswordForm({ passwordChanged }: ChangePasswordFormProps) {
+export function ChangePasswordForm({ passwordChanged, disabledReason }: ChangePasswordFormProps) {
   const [state, formAction] = useActionState(changePassword, INITIAL_STATE);
   const [clientErrors, setClientErrors] = useState<ChangePasswordFieldErrors>({});
   const formRef = useRef<HTMLFormElement>(null);
@@ -53,6 +57,20 @@ export function ChangePasswordForm({ passwordChanged }: ChangePasswordFormProps)
     if (hasErrors(errors)) {
       event.preventDefault();
     }
+  }
+
+  if (disabledReason !== undefined) {
+    return (
+      <div className={styles.form}>
+        <DisabledButton
+          reason={disabledReason}
+          reasonId="change-password-disabled-reason"
+          className={styles.submit}
+        >
+          Changer le mot de passe
+        </DisabledButton>
+      </div>
+    );
   }
 
   const showClientErrors = hasErrors(clientErrors);

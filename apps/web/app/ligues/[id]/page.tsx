@@ -11,6 +11,7 @@ import { connection } from "next/server";
 import { cache } from "react";
 
 import { requireCurrentUser } from "../../accounts/session";
+import { isDemoLeagueCreator } from "../../demo/accounts";
 import { NOT_FOUND_TITLE } from "../../not-found-title";
 import { Card } from "../../components/Card";
 import { CopyLinkButton } from "../CopyLinkButton";
@@ -55,6 +56,9 @@ export default async function LeaguePage({ params }: LeaguePageProps) {
     prisma,
     members.map((member) => member.userId),
   );
+  // Ligue de démo, repérée par le pseudo exact de son créateur (jamais par le nom affiché
+  // ni par le nom de la ligue) : fermée aux vrais comptes, son code n'est pas affiché.
+  const isDemoLeague = isDemoLeagueCreator(league.creatorUsername);
   const rows = sortRankingRows(
     toRankingRows(getLeagueRanking(members, predictions, games), league.members),
   );
@@ -66,9 +70,15 @@ export default async function LeaguePage({ params }: LeaguePageProps) {
       <div className={styles.grid}>
         <Card as="section" accent="var(--color-accent-gradient)">
           <h2 className={styles.sectionTitle}>Inviter des amis</h2>
-          <p className={styles.label}>Code d'invitation</p>
-          <p className={styles.code}>{league.inviteCode}</p>
-          <CopyLinkButton inviteCode={league.inviteCode} />
+          {isDemoLeague ? (
+            <p className={styles.label}>Les invitations sont désactivées pour la ligue de démo.</p>
+          ) : (
+            <>
+              <p className={styles.label}>Code d'invitation</p>
+              <p className={styles.code}>{league.inviteCode}</p>
+              <CopyLinkButton inviteCode={league.inviteCode} />
+            </>
+          )}
         </Card>
         <Card as="section">
           <h2 id="classement-ligue" className={styles.sectionTitle}>

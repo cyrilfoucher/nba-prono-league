@@ -3,6 +3,7 @@ import { getGamesOfDay, getPredictionsOfUser, prisma } from "@repo/db";
 
 import { withNextPath } from "./accounts/redirect";
 import { getCurrentUser } from "./accounts/session";
+import { DemoInvite } from "./demo/DemoInvite";
 import { DayPicker, dayHref } from "./games/DayPicker";
 import { EmptyState } from "./games/EmptyState";
 import { formatLongDay } from "./games/format";
@@ -40,6 +41,7 @@ export default async function GamesOfDayPage({ searchParams }: GamesOfDayPagePro
         <h1 className={styles.title}>Matchs</h1>
         <p className={styles.date}>{formatLongDay(day)}</p>
       </div>
+      {user === null && <DemoInvite />}
       <DayPicker selectedDay={day} today={today} />
       {games.length > 0 ? (
         <div className={styles.grid}>

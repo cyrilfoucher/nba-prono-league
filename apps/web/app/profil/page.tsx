@@ -7,6 +7,7 @@ import { connection } from "next/server";
 import { requireCurrentUser } from "../accounts/session";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
+import { DEMO_RESTRICTION_MESSAGES } from "../demo/accounts";
 import { PredictionSummary } from "../pronos/PredictionSummary";
 import { AccountDetails } from "./AccountDetails";
 import { ChangePasswordForm } from "./ChangePasswordForm";
@@ -74,13 +75,18 @@ export default async function ProfilePage({ searchParams }: ProfilePageProps) {
             <h2 id="mot-de-passe" className={styles.sectionTitle}>
               Changer le mot de passe
             </h2>
-            <ChangePasswordForm passwordChanged={passwordChanged} />
+            <ChangePasswordForm
+              passwordChanged={passwordChanged}
+              disabledReason={user.isDemo ? DEMO_RESTRICTION_MESSAGES.changePassword : undefined}
+            />
           </Card>
           <Card as="section" accent="var(--color-loss)" aria-labelledby="zone-de-danger">
             <h2 id="zone-de-danger" className={styles.sectionTitle}>
               Supprimer le compte
             </h2>
-            <DeleteAccountForm />
+            <DeleteAccountForm
+              disabledReason={user.isDemo ? DEMO_RESTRICTION_MESSAGES.deleteAccount : undefined}
+            />
           </Card>
         </div>
       </div>

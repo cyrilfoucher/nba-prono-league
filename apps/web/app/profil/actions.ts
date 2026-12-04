@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { auth } from "../accounts/auth";
 import { withNextPath } from "../accounts/redirect";
 import { ensureDeviceCookie } from "../accounts/device-cookie";
+import { getCurrentUser } from "../accounts/session";
 import {
   getChangePasswordErrorMessage,
   getDeleteAccountErrorMessage,
@@ -18,6 +19,7 @@ import {
   type ChangePasswordFieldErrors,
 } from "../accounts/form-data";
 import { readText } from "../components/form-data";
+import { DEMO_RESTRICTION_MESSAGES } from "../demo/accounts";
 import { PASSWORD_CHANGED_PARAM, PASSWORD_CHANGED_VALUE } from "./password-changed";
 
 // Aucun mot de passe dans ces états : ils repartent vers le navigateur.
@@ -40,6 +42,10 @@ export async function changePassword(
   _previousState: ChangePasswordState,
   formData: FormData,
 ): Promise<ChangePasswordState> {
+  // Le hook de auth.ts refuse aussi : il couvre un appel direct à /api/auth/change-password.
+  if ((await getCurrentUser())?.isDemo) {
+    return { fieldErrors: {}, formError: DEMO_RESTRICTION_MESSAGES.changePassword };
+  }
   const values = readChangePasswordValues(formData);
   const fieldErrors = getChangePasswordFieldErrors(values);
   if (hasErrors(fieldErrors)) {
@@ -74,6 +80,10 @@ export async function deleteAccount(
   _previousState: DeleteAccountState,
   formData: FormData,
 ): Promise<DeleteAccountState> {
+  // Le hook de auth.ts refuse aussi : il couvre un appel direct à /api/auth/delete-user.
+  if ((await getCurrentUser())?.isDemo) {
+    return { formError: DEMO_RESTRICTION_MESSAGES.deleteAccount };
+  }
   const password = readText(formData, "password");
   await ensureDeviceCookie();
 

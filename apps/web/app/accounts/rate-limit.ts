@@ -4,6 +4,7 @@ import { consumeRateLimit, prisma } from "@repo/db";
 import type { BetterAuthOptions } from "better-auth";
 import { APIError, getIP } from "better-auth/api";
 
+import { isDemoSignInIdentifier } from "../demo/accounts";
 import { TOO_MANY_ATTEMPTS_CODE } from "./error-messages";
 
 export const DEVICE_COOKIE = "device_id";
@@ -83,7 +84,11 @@ function readBodyIdentifier(body: unknown, field: BodyField): string | null {
   if (typeof value !== "string" || value.trim() === "") {
     return null;
   }
-  return createHash("sha256").update(value.trim().toLowerCase()).digest("hex");
+  const identifier = value.trim().toLowerCase();
+  if (isDemoSignInIdentifier(identifier)) {
+    return null;
+  }
+  return createHash("sha256").update(identifier).digest("hex");
 }
 
 // Le cookie vient du client : une autre forme que celle posée par actions.ts est ignorée.

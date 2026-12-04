@@ -22,6 +22,7 @@ export function JoinLeagueForm({ inviteCode }: JoinLeagueFormProps) {
 
   return (
     <form action={formAction} className={styles.form}>
+      <FormError message={state.formError} />
       <FormError message={state.tooManyAttemptsMessage} />
       <JoinErrorMessage error={state.error} memberLeagueId={state.memberLeagueId} />
       {inviteCode === undefined ? (

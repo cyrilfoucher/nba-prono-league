@@ -1,5 +1,3 @@
-import { createHash, timingSafeEqual } from "node:crypto";
-
 import {
   fetchGamesByDates,
   getCollectDates,
@@ -11,27 +9,10 @@ import {
 } from "@repo/core";
 import { prisma, saveGames } from "@repo/db";
 
+import { isAuthorized, missingEnvResponse, readEnv } from "../protected-route";
+
 // Environ 7 matchs par jour : 31 jours tiennent en 3 pages de 100 matchs.
 const MAX_PERIOD_DAYS = 31;
-
-function readEnv(name: string): string | null {
-  const value = process.env[name];
-  return value ? value : null;
-}
-
-function missingEnvResponse(name: string): Response {
-  return Response.json({ error: `Variable d'environnement manquante : ${name}` }, { status: 500 });
-}
-
-function isAuthorized(request: Request, secret: string): boolean {
-  const header = request.headers.get("authorization");
-  if (header === null) {
-    return false;
-  }
-  const received = createHash("sha256").update(header).digest();
-  const expected = createHash("sha256").update(`Bearer ${secret}`).digest();
-  return timingSafeEqual(received, expected);
-}
 
 export async function GET(request: Request): Promise<Response> {
   const cronSecret = readEnv("CRON_SECRET");

@@ -2,7 +2,16 @@ import { APIError } from "better-auth/api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { WRONG_CURRENT_PASSWORD_MESSAGE, WRONG_PASSWORD_MESSAGE } from "../accounts/error-messages";
+import { DEMO_RESTRICTION_MESSAGES } from "../demo/accounts";
 import { changePassword, deleteAccount } from "./actions";
+
+// Champs de session.user lus par getCurrentUser.
+interface SessionUser {
+  id: string;
+  name: string;
+  username: string | null;
+  displayUsername: string | null;
+}
 
 interface AuthCall {
   body: Record<string, unknown>;
@@ -13,6 +22,8 @@ const mocks = vi.hoisted(() => ({
   requestHeaders: new Headers({ cookie: "session=abc" }),
   changePassword: vi.fn<(call: AuthCall) => Promise<unknown>>(),
   deleteUser: vi.fn<(call: AuthCall) => Promise<unknown>>(),
+  // Session lue par getCurrentUser : aucune par défaut, donc jamais le compte de démo.
+  getSession: vi.fn<() => Promise<{ user: SessionUser } | null>>(() => Promise.resolve(null)),
   ensureDeviceCookie: vi.fn<() => Promise<void>>(),
   // redirect() de Next lève une exception : on fait de même pour pouvoir la vérifier.
   redirect: vi.fn((url: string): never => {
@@ -22,7 +33,13 @@ const mocks = vi.hoisted(() => ({
 
 // Évite de charger Better Auth et Prisma : seules les deux méthodes utilisées sont simulées.
 vi.mock("../accounts/auth", () => ({
-  auth: { api: { changePassword: mocks.changePassword, deleteUser: mocks.deleteUser } },
+  auth: {
+    api: {
+      changePassword: mocks.changePassword,
+      deleteUser: mocks.deleteUser,
+      getSession: mocks.getSession,
+    },
+  },
 }));
 
 vi.mock("../accounts/device-cookie", () => ({ ensureDeviceCookie: mocks.ensureDeviceCookie }));
@@ -49,6 +66,7 @@ const validValues = {
 };
 
 beforeEach(() => {
+  mocks.getSession.mockReset().mockResolvedValue(null);
   mocks.changePassword.mockReset();
   mocks.deleteUser.mockReset();
   mocks.ensureDeviceCookie.mockReset();
@@ -217,5 +235,83 @@ describe("deleteAccount", () => {
 
     await expect(deleteAccount({}, formDataOf({ password: "motdepasse" }))).rejects.toBe(error);
     expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+});
+
+describe("refus au compte de démo", () => {
+  const demoSession = {
+    user: { id: "demo-user-id", name: "Demo", username: "demo", displayUsername: "Demo" },
+  };
+  const playerSession = {
+    user: { id: "user-1", name: "Joueur_1", username: "joueur_1", displayUsername: "Joueur_1" },
+  };
+
+  it("refuse changePassword au compte de démo sans appeler Better Auth", async () => {
+    mocks.getSession.mockResolvedValue(demoSession);
+
+    const state = await changePassword({ fieldErrors: {} }, formDataOf(validValues));
+
+    expect(state).toEqual({
+      fieldErrors: {},
+      formError: DEMO_RESTRICTION_MESSAGES.changePassword,
+    });
+    expect(mocks.changePassword).not.toHaveBeenCalled();
+    expect(mocks.ensureDeviceCookie).not.toHaveBeenCalled();
+    expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+
+  it("refuse changePassword au compte de démo avant même de valider la saisie", async () => {
+    mocks.getSession.mockResolvedValue(demoSession);
+
+    const state = await changePassword({ fieldErrors: {} }, new FormData());
+
+    expect(state).toEqual({
+      fieldErrors: {},
+      formError: DEMO_RESTRICTION_MESSAGES.changePassword,
+    });
+  });
+
+  it("refuse deleteAccount au compte de démo sans appeler Better Auth", async () => {
+    mocks.getSession.mockResolvedValue(demoSession);
+
+    const state = await deleteAccount({}, formDataOf({ password: "motdepasse" }));
+
+    expect(state).toEqual({ formError: DEMO_RESTRICTION_MESSAGES.deleteAccount });
+    expect(mocks.deleteUser).not.toHaveBeenCalled();
+    expect(mocks.ensureDeviceCookie).not.toHaveBeenCalled();
+    expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+
+  it("ne reconnaît pas la démo par le nom affiché", async () => {
+    // Le pseudo en base fait foi : un nom affiché « Demo » ne suffit pas.
+    mocks.getSession.mockResolvedValue({
+      user: { id: "user-2", name: "Demo", username: "demo_fan", displayUsername: "Demo" },
+    });
+    mocks.deleteUser.mockResolvedValue({});
+
+    await expect(deleteAccount({}, formDataOf({ password: "motdepasse" }))).rejects.toThrow(
+      "redirect:/",
+    );
+    expect(mocks.deleteUser).toHaveBeenCalledOnce();
+  });
+
+  it("laisse un compte ordinaire changer son mot de passe", async () => {
+    mocks.getSession.mockResolvedValue(playerSession);
+    mocks.changePassword.mockResolvedValue({});
+
+    await expect(changePassword({ fieldErrors: {} }, formDataOf(validValues))).rejects.toThrow(
+      `redirect:${PASSWORD_CHANGED_URL}`,
+    );
+    expect(mocks.changePassword).toHaveBeenCalledOnce();
+  });
+
+  it("laisse un compte ordinaire supprimer son compte", async () => {
+    mocks.getSession.mockResolvedValue(playerSession);
+    mocks.deleteUser.mockResolvedValue({});
+
+    await expect(deleteAccount({}, formDataOf({ password: "motdepasse" }))).rejects.toThrow(
+      "redirect:/",
+    );
+    expect(mocks.deleteUser).toHaveBeenCalledOnce();
   });
 });

@@ -265,6 +265,93 @@ describe("getRateLimitCounters", () => {
   });
 });
 
+describe("getRateLimitCounters pour le compte de démo", () => {
+  const DEVICE_AND_IP = [
+    { key: `rl:device:${DEVICE_ID}:sign-in`, windowMs: 5 * MINUTE, max: 5 },
+    { key: `rl:ip:${IP}:sign-in`, windowMs: 15 * MINUTE, max: 20 },
+  ];
+
+  it.each(["Demo", "demo", "DEMO", "  Demo  "])(
+    "garde les compteurs appareil et IP, sans compteur identifiant, pour le pseudo %j",
+    async (username) => {
+      const counters = await countersOf(
+        createCtx({ path: "/sign-in/username", body: { username, password: "motdepasse-solide" } }),
+      );
+
+      expect(counters).toEqual(DEVICE_AND_IP);
+    },
+  );
+
+  it.each(["demo@demo.invalid", "Demo@Demo.Invalid", " demo@demo.invalid "])(
+    "garde les compteurs appareil et IP, sans compteur identifiant, pour l'e-mail %j",
+    async (email) => {
+      const counters = await countersOf(
+        createCtx({ body: { email, password: "motdepasse-solide" } }),
+      );
+
+      expect(counters).toEqual(DEVICE_AND_IP);
+    },
+  );
+
+  it.each([
+    ["un pseudo proche", "/sign-in/username", { username: "Demo_Fan" }, "demo_fan"],
+    ["un joueur fictif", "/sign-in/username", { username: "Moussa_23" }, "moussa_23"],
+    ["un autre domaine", "/sign-in/email", { email: "demo@demo.com" }, "demo@demo.com"],
+    [
+      "un joueur fictif par e-mail",
+      "/sign-in/email",
+      { email: "moussa_23@demo.invalid" },
+      "moussa_23@demo.invalid",
+    ],
+  ])(
+    "garde le compteur identifiant pour %s",
+    async (_description, path, identifier, normalized) => {
+      const keys = await keysOf(createCtx({ path, body: { ...identifier, password: "x" } }));
+
+      expect(keys).toEqual([
+        `rl:device:${DEVICE_ID}:sign-in`,
+        `rl:ip:${IP}:sign-in`,
+        `rl:identifier:${sha256(normalized)}:sign-in`,
+      ]);
+    },
+  );
+
+  it("garde le compteur identifiant d'un joueur ordinaire", async () => {
+    expect(await keysOf(createCtx())).toContain(EMAIL_KEY);
+  });
+
+  it("consomme seulement les compteurs appareil et IP pour une connexion à la démo", async () => {
+    consumeRateLimit.mockReset().mockResolvedValue({ allowed: true, retryAfterSeconds: 0 });
+
+    await enforceRateLimit(
+      createCtx({ path: "/sign-in/username", body: { username: "Demo", password: "x" } }),
+      noSession,
+    );
+
+    expect(consumeRateLimit.mock.calls.map(([, key]) => key)).toEqual([
+      `rl:device:${DEVICE_ID}:sign-in`,
+      `rl:ip:${IP}:sign-in`,
+    ]);
+  });
+
+  it("refuse encore la démo quand le compteur par appareil est dépassé", async () => {
+    consumeRateLimit
+      .mockReset()
+      .mockResolvedValueOnce({ allowed: false, retryAfterSeconds: 240 })
+      .mockResolvedValue({ allowed: true, retryAfterSeconds: 0 });
+
+    const error = await catchAPIError(
+      enforceRateLimit(
+        createCtx({ path: "/sign-in/username", body: { username: "Demo", password: "x" } }),
+        noSession,
+      ),
+    );
+
+    expect(error.status).toBe("TOO_MANY_REQUESTS");
+    expect(error.body?.code).toBe(TOO_MANY_ATTEMPTS_CODE);
+  });
+});
+
 describe("enforceRateLimit", () => {
   beforeEach(() => {
     consumeRateLimit.mockReset();

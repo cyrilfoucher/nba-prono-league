@@ -18,6 +18,14 @@
   transform: scale(0.97);
 }
 
+/* Action indisponible : la raison est affichée à côté (voir DisabledButton). */
+.button:disabled,
+.button:disabled:active {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+}
+
 .primary {
   padding: var(--space-3) var(--space-5);
   background: var(--color-accent-gradient);
@@ -33,6 +41,10 @@
 
 .secondary:hover {
   border-color: var(--color-accent);
+}
+
+.secondary:disabled:hover {
+  border-color: var(--color-border);
 }
 
 /* Action destructrice et irréversible. */

@@ -6,6 +6,8 @@ import { connection } from "next/server";
 import { CenteredCardPage } from "../../../components/CenteredCardPage";
 import { requireCurrentUser } from "../../../accounts/session";
 import { Button } from "../../../components/Button";
+import { DisabledButton } from "../../../components/DisabledButton";
+import { DEMO_RESTRICTION_MESSAGES } from "../../../demo/accounts";
 import { FormError } from "../../../components/FormError";
 import { formatMemberCount } from "../../format";
 import { decodeInviteCodeParam } from "../../invite-code-param";
@@ -44,6 +46,19 @@ export default async function InvitationPage({ params }: InvitationPageProps) {
   const user = await requireCurrentUser(
     code === null ? "/ligues/rejoindre" : `/ligues/rejoindre/${encodeURIComponent(code)}`,
   );
+  // Avant le compteur, commun à tous les visiteurs de la démo, et sans lire la ligue.
+  if (user.isDemo) {
+    return (
+      <CenteredCardPage title="Rejoindre une ligue" backLink={<MyLeaguesLink />}>
+        <DisabledButton
+          reason={DEMO_RESTRICTION_MESSAGES.joinLeague}
+          reasonId="join-league-disabled-reason"
+        >
+          Rejoindre la ligue
+        </DisabledButton>
+      </CenteredCardPage>
+    );
+  }
   if (code === null) {
     return <UnknownInvitation />;
   }

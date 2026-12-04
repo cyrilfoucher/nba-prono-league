@@ -1,4 +1,5 @@
 import { isAPIError, type APIError } from "better-auth/api";
+import { hashPassword } from "better-auth/crypto";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { auth } from "./auth";
@@ -410,6 +411,211 @@ describe("changement de mot de passe et suppression de compte", () => {
     );
 
     expect(error.status).toBe("UNAUTHORIZED");
+    expect(db.user).toHaveLength(1);
+  });
+});
+
+describe("compte de démo dans le hook de auth.ts", () => {
+  const DEMO_PASSWORD = "motdepasse-demo-solide";
+
+  beforeEach(() => {
+    for (const rows of Object.values(db)) {
+      rows.length = 0;
+    }
+    consumeRateLimit.mockReset().mockResolvedValue({ allowed: true, retryAfterSeconds: 0 });
+  });
+
+  // L'inscription refuse le pseudo de démo : le compte est écrit dans la base comme le fait
+  // /api/demo/reset (ligne account « credential », mot de passe haché par Better Auth).
+  async function createDemoAccountAndSignIn(): Promise<Headers> {
+    const now = new Date();
+    db.user.push({
+      id: "demo-user-id",
+      name: "Demo",
+      email: "demo@demo.invalid",
+      emailVerified: false,
+      username: "demo",
+      displayUsername: "Demo",
+      createdAt: now,
+      updatedAt: now,
+    });
+    db.account.push({
+      id: "demo-account-id",
+      accountId: "demo-user-id",
+      providerId: "credential",
+      userId: "demo-user-id",
+      password: await hashPassword(DEMO_PASSWORD),
+      createdAt: now,
+      updatedAt: now,
+    });
+    const { headers: responseHeaders } = await auth.api.signInUsername({
+      body: { username: "Demo", password: DEMO_PASSWORD },
+      returnHeaders: true,
+    });
+    return cookieHeadersFrom(responseHeaders);
+  }
+
+  async function signUpPlayer(): Promise<Headers> {
+    const { headers: responseHeaders } = await auth.api.signUpEmail({
+      body: {
+        name: "Joueur_1",
+        username: "Joueur_1",
+        email: "joueur@example.com",
+        password: PASSWORD,
+      },
+      returnHeaders: true,
+    });
+    return cookieHeadersFrom(responseHeaders);
+  }
+
+  // Un appel par route restreinte, avec les arguments attendus par Better Auth.
+  const RESTRICTED_CALLS: [string, string, (headers: Headers) => Promise<unknown>][] = [
+    [
+      "/change-password",
+      "Le compte de démo ne permet pas de changer le mot de passe.",
+      (headers) =>
+        auth.api.changePassword({
+          body: { currentPassword: DEMO_PASSWORD, newPassword: "nouveau-motdepasse" },
+          headers,
+        }),
+    ],
+    [
+      "/delete-user",
+      "Le compte de démo ne peut pas être supprimé.",
+      (headers) => auth.api.deleteUser({ body: { password: DEMO_PASSWORD }, headers }),
+    ],
+    [
+      "/list-sessions",
+      "Le compte de démo ne permet pas de gérer les sessions.",
+      (headers) => auth.api.listSessions({ headers }),
+    ],
+    [
+      "/revoke-session",
+      "Le compte de démo ne permet pas de gérer les sessions.",
+      (headers) => auth.api.revokeSession({ body: { token: "un-token" }, headers }),
+    ],
+    [
+      "/revoke-sessions",
+      "Le compte de démo ne permet pas de gérer les sessions.",
+      (headers) => auth.api.revokeSessions({ headers }),
+    ],
+    [
+      "/revoke-other-sessions",
+      "Le compte de démo ne permet pas de gérer les sessions.",
+      (headers) => auth.api.revokeOtherSessions({ headers }),
+    ],
+  ];
+
+  it.each(RESTRICTED_CALLS)(
+    "refuse %s au compte de démo, sans rien modifier",
+    async (_path, message, call) => {
+      const headers = await createDemoAccountAndSignIn();
+      const accountBefore = structuredClone(db.account);
+      const sessionsBefore = db.session.length;
+
+      const error = await catchAPIError(call(headers));
+
+      expect(error.status).toBe("FORBIDDEN");
+      expect(error.body?.message).toBe(message);
+      expect(db.user).toHaveLength(1);
+      expect(db.account).toEqual(accountBefore);
+      expect(db.session).toHaveLength(sessionsBefore);
+    },
+  );
+
+  it.each(["/change-password", "/delete-user"])(
+    "refuse %s au compte de démo avant de compter une tentative",
+    async (path) => {
+      const headers = await createDemoAccountAndSignIn();
+      consumeRateLimit.mockClear();
+      const call = RESTRICTED_CALLS.find(([restrictedPath]) => restrictedPath === path)?.[2];
+
+      await catchAPIError(call?.(headers) ?? Promise.resolve());
+
+      expect(consumeRateLimit).not.toHaveBeenCalled();
+    },
+  );
+
+  it("laisse un compte ordinaire lister et révoquer ses sessions", async () => {
+    const headers = await signUpPlayer();
+    await auth.api.signInEmail({ body: { email: "joueur@example.com", password: PASSWORD } });
+
+    const sessions = await auth.api.listSessions({ headers });
+    expect(sessions).toHaveLength(2);
+    await auth.api.revokeOtherSessions({ headers });
+    expect(db.session).toHaveLength(1);
+    await auth.api.revokeSessions({ headers });
+    expect(db.session).toHaveLength(0);
+  });
+
+  it("laisse un compte ordinaire révoquer une session précise", async () => {
+    const headers = await signUpPlayer();
+    const other = await auth.api.signInEmail({
+      body: { email: "joueur@example.com", password: PASSWORD },
+    });
+
+    await auth.api.revokeSession({ body: { token: other.token }, headers });
+
+    expect(db.session).toHaveLength(1);
+  });
+
+  it("laisse un compte ordinaire changer son mot de passe et supprimer son compte", async () => {
+    const headers = await signUpPlayer();
+
+    // Sans revokeOtherSessions, la session d'origine reste valide pour la suppression.
+    await auth.api.changePassword({
+      body: { currentPassword: PASSWORD, newPassword: "nouveau-motdepasse" },
+      headers,
+    });
+    await auth.api.deleteUser({ body: { password: "nouveau-motdepasse" }, headers });
+
+    expect(db.user).toHaveLength(0);
+  });
+
+  it("laisse le compte de démo se connecter et lire sa session", async () => {
+    const headers = await createDemoAccountAndSignIn();
+
+    const session = await auth.api.getSession({ headers });
+
+    expect(session?.user.username).toBe("demo");
+  });
+
+  it.each(["Demo", "demo", "DEMO", "Moussa_23", "tom_fadeaway"])(
+    "refuse l'inscription avec le pseudo de démo %s",
+    async (username) => {
+      const error = await catchAPIError(
+        auth.api.signUpEmail({
+          body: { name: username, username, email: "joueur@example.com", password: PASSWORD },
+        }),
+      );
+
+      expect(error.status).toBe("BAD_REQUEST");
+      expect(error.body?.message).toBe("Ce pseudo est déjà pris.");
+      expect(db.user).toHaveLength(0);
+    },
+  );
+
+  it.each(["demo@demo.invalid", "Demo@Demo.Invalid", "clara_hoops@demo.invalid"])(
+    "refuse l'inscription avec l'e-mail de démo %s",
+    async (email) => {
+      const error = await catchAPIError(
+        auth.api.signUpEmail({
+          body: { name: "Joueur_1", username: "Joueur_1", email, password: PASSWORD },
+        }),
+      );
+
+      expect(error.status).toBe("BAD_REQUEST");
+      expect(error.body?.message).toBe("Un compte existe déjà avec cet e-mail.");
+      expect(db.user).toHaveLength(0);
+    },
+  );
+
+  it.each([
+    ["un pseudo proche", { username: "Demo_Fan", email: "fan@example.com" }],
+    ["un e-mail d'un autre domaine", { username: "Joueur_2", email: "demo@demo.com" }],
+  ])("accepte l'inscription avec %s", async (_description, { username, email }) => {
+    await auth.api.signUpEmail({ body: { name: username, username, email, password: PASSWORD } });
+
     expect(db.user).toHaveLength(1);
   });
 });

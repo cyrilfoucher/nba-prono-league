@@ -75,5 +75,6 @@ export const DEMO_RESTRICTION_MESSAGES = {
   deleteAccount: "Le compte de démo ne peut pas être supprimé.",
   createLeague: "Le compte de démo ne permet pas de créer une ligue.",
   joinLeague: "Le compte de démo ne permet pas de rejoindre une autre ligue.",
+  createBet: "Le compte de démo ne permet pas de lancer un pari.",
   manageSessions: "Le compte de démo ne permet pas de gérer les sessions.",
 } as const;

@@ -18,6 +18,20 @@ const DEMO_BET_STAKE = "Pizzas";
 // Les 7 derniers jours, aujourd'hui compris : le pari est toujours en cours.
 const DEMO_BET_DAYS = 7;
 
+// Paris déjà finis, pour que l'historique de la ligue ne soit pas vide. Chacun dure DEMO_BET_DAYS
+// jours et finit `periodsAgo` périodes avant aujourd'hui, juste avant le pari suivant. Aucun
+// perdant n'est écrit : il se calcule à l'affichage, et un pari avec un seul inscrit est annulé.
+interface DemoPastBet {
+  stake: string;
+  periodsAgo: number;
+  joiners: "everyone" | "creatorOnly";
+}
+
+const DEMO_PAST_BETS: readonly DemoPastBet[] = [
+  { stake: "Kebabs", periodsAgo: 1, joiners: "everyone" },
+  { stake: "Tournée", periodsAgo: 2, joiners: "creatorOnly" },
+];
+
 // Environ 7 900 pronos en fin de saison (6 comptes × ~1 320 matchs, play-in et playoffs
 // compris), soit 24 000 à 32 000 valeurs selon que Prisma envoie ou non createdAt : sous la
 // limite de 65 535 de PostgreSQL. Prisma découpe lui-même l'insertion si besoin. Avec une
@@ -40,7 +54,7 @@ export interface ResetDemoInput {
   // Joueurs fictifs, sans mot de passe. Le premier crée la ligue de démo.
   players: readonly DemoUserInput[];
   leagueName: string;
-  // Jour de Paris (AAAA-MM-JJ) de la réinitialisation : le pari de démo finit ce jour-là.
+  // Jour de Paris (AAAA-MM-JJ) de la réinitialisation : le pari en cours (Pizzas) finit ce jour-là.
   today: string;
 }
 
@@ -160,6 +174,18 @@ export async function resetDemo(
     startDay: shiftDay(input.today, -(DEMO_BET_DAYS - 1)),
     endDay: input.today,
   });
+  const pastBets = DEMO_PAST_BETS.map(({ stake, periodsAgo, joiners }) => {
+    const endDay = shiftDay(input.today, -DEMO_BET_DAYS * periodsAgo);
+    const bet = betSchema.parse({
+      stake,
+      startDay: shiftDay(endDay, -(DEMO_BET_DAYS - 1)),
+      endDay,
+    });
+    // Dans une transaction, now() est le même pour toutes les lignes : sans date explicite,
+    // l'ordre des paris dans l'historique serait aléatoire.
+    const createdAt = getParisDayRange(shiftDay(bet.startDay, -1)).start;
+    return { bet, createdAt, joiners };
+  });
 
   return db.$transaction(
     async (tx): Promise<ResetDemoResult> => {
@@ -207,6 +233,21 @@ export async function resetDemo(
         },
         select: { id: true },
       });
+
+      for (const { bet, createdAt, joiners } of pastBets) {
+        const joinerIds = joiners === "everyone" ? memberIds : [creatorId];
+        await tx.bet.create({
+          data: {
+            leagueId: league.id,
+            ...bet,
+            createdAt,
+            participants: {
+              create: joinerIds.map((userId) => ({ userId, joinedAt: createdAt })),
+            },
+          },
+          select: { id: true },
+        });
+      }
 
       // Matchs terminés seulement : leur résultat ne bouge plus, donc un prono déjà visible
       // reste le même d'une réinitialisation à l'autre.

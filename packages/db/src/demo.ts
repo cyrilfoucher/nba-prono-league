@@ -1,9 +1,11 @@
 import {
+  betSchema,
   generateInviteCode,
   getDemoPick,
   getParisDayRange,
   leagueSchema,
   SEASON_START,
+  shiftDay,
 } from "@repo/core";
 
 import type { Prisma, PrismaClient } from "./generated/prisma/client";
@@ -11,6 +13,10 @@ import type { Prisma, PrismaClient } from "./generated/prisma/client";
 type TransactionClient = Prisma.TransactionClient;
 
 const MAX_INVITE_CODE_ATTEMPTS = 5;
+
+const DEMO_BET_STAKE = "Pizzas";
+// Les 7 derniers jours, aujourd'hui compris : le pari est toujours en cours.
+const DEMO_BET_DAYS = 7;
 
 // Environ 7 900 pronos en fin de saison (6 comptes × ~1 320 matchs, play-in et playoffs
 // compris), soit 24 000 à 32 000 valeurs selon que Prisma envoie ou non createdAt : sous la
@@ -34,6 +40,8 @@ export interface ResetDemoInput {
   // Joueurs fictifs, sans mot de passe. Le premier crée la ligue de démo.
   players: readonly DemoUserInput[];
   leagueName: string;
+  // Jour de Paris (AAAA-MM-JJ) de la réinitialisation : le pari de démo finit ce jour-là.
+  today: string;
 }
 
 export interface ResetDemoResult {
@@ -126,6 +134,7 @@ async function findFreeInviteCode(tx: TransactionClient): Promise<string> {
 }
 
 // Efface les pronos, les adhésions et les ligues créées par ces comptes, et rien d'autre.
+// Les paris de ces ligues et leurs inscriptions partent avec elles, par cascade.
 // Les ids sont relus en base à partir des pseudos exacts : aucun motif.
 async function clearDemoData(tx: TransactionClient, usernames: string[]): Promise<void> {
   const users = await tx.user.findMany({
@@ -146,6 +155,11 @@ export async function resetDemo(
   generateId: IdGenerator,
 ): Promise<ResetDemoResult> {
   const { name: leagueName } = leagueSchema.parse({ name: input.leagueName });
+  const demoBet = betSchema.parse({
+    stake: DEMO_BET_STAKE,
+    startDay: shiftDay(input.today, -(DEMO_BET_DAYS - 1)),
+    endDay: input.today,
+  });
 
   return db.$transaction(
     async (tx): Promise<ResetDemoResult> => {
@@ -169,17 +183,27 @@ export async function resetDemo(
       if (creatorId === undefined) {
         throw new Error("La démo a besoin d'au moins un joueur fictif.");
       }
-      await tx.league.create({
+      const memberIds = [accountId, ...players.map(({ id }) => id)];
+      const league = await tx.league.create({
         data: {
           name: leagueName,
           inviteCode: await findFreeInviteCode(tx),
           creatorId,
           members: {
-            create: [accountId, ...players.map(({ id }) => id)].map((userId) => ({
+            create: memberIds.map((userId) => ({
               userId,
               joinedAt: seasonStart,
             })),
           },
+        },
+        select: { id: true },
+      });
+
+      await tx.bet.create({
+        data: {
+          leagueId: league.id,
+          ...demoBet,
+          participants: { create: memberIds.map((userId) => ({ userId })) },
         },
         select: { id: true },
       });

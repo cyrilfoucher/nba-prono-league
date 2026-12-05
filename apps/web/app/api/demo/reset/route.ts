@@ -1,4 +1,4 @@
-import { signUpSchema } from "@repo/core";
+import { getCurrentParisDay, signUpSchema } from "@repo/core";
 import { DemoAccountConflictError, prisma, resetDemo, type ResetDemoResult } from "@repo/db";
 import { generateRandomString, hashPassword } from "better-auth/crypto";
 
@@ -64,6 +64,7 @@ export async function GET(request: Request): Promise<Response> {
         account: { ...DEMO_ACCOUNT, passwordHash },
         players: DEMO_PLAYERS,
         leagueName: DEMO_LEAGUE_NAME,
+        today: getCurrentParisDay(),
       },
       generateId,
     );

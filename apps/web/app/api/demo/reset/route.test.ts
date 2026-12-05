@@ -71,6 +71,7 @@ describe("GET /api/demo/reset", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllEnvs();
     vi.resetAllMocks();
     vi.restoreAllMocks();
@@ -204,6 +205,10 @@ describe("GET /api/demo/reset", () => {
 
   describe("réinitialisation", () => {
     it("hache le mot de passe et passe les comptes de démo à resetDemo", async () => {
+      // 23 h 30 à New York le 21, déjà le 22 à Paris : le jour passé est celui de Paris.
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-11-22T04:30:00Z"));
+
       const response = await GET(resetRequest());
 
       expect(response.status).toBe(200);
@@ -216,6 +221,7 @@ describe("GET /api/demo/reset", () => {
           account: { ...DEMO_ACCOUNT, passwordHash: PASSWORD_HASH },
           players: DEMO_PLAYERS,
           leagueName: DEMO_LEAGUE_NAME,
+          today: "2026-11-22",
         },
         expect.any(Function),
       );

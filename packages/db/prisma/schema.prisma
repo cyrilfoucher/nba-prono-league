@@ -52,21 +52,22 @@ model Game {
 
 // Tables de Better Auth (voir docs/decisions/0006). Les noms de champs sont ceux attendus par Better Auth.
 model User {
-  id                String         @id
+  id                String           @id
   name              String
-  email             String         @unique
-  emailVerified     Boolean        @default(false)
+  email             String           @unique
+  emailVerified     Boolean          @default(false)
   image             String?
-  createdAt         DateTime       @default(now()) @db.Timestamptz(3)
-  updatedAt         DateTime       @updatedAt @db.Timestamptz(3)
+  createdAt         DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime         @updatedAt @db.Timestamptz(3)
   // Plugin username : pseudo en minuscules (unique) et forme saisie.
-  username          String?        @unique
+  username          String?          @unique
   displayUsername   String?
   sessions          Session[]
   accounts          Account[]
-  createdLeagues    League[]       @relation("LeagueCreator")
+  createdLeagues    League[]         @relation("LeagueCreator")
   leagueMemberships LeagueMember[]
   predictions       Prediction[]
+  betParticipations BetParticipant[]
 
   @@map("user")
 }
@@ -147,6 +148,7 @@ model League {
   creator    User?          @relation("LeagueCreator", fields: [creatorId], references: [id], onDelete: SetNull)
   createdAt  DateTime       @default(now()) @db.Timestamptz(3)
   members    LeagueMember[]
+  bets       Bet[]
 
   @@index([creatorId])
   @@map("league")
@@ -178,4 +180,33 @@ model Prediction {
   @@id([userId, gameId])
   @@index([gameId])
   @@map("prediction")
+}
+
+// Pari entre membres d'une ligue : le dernier du classement sur la période paie l'enjeu.
+// Jours de Paris en texte AAAA-MM-JJ, comme dans core qui les compare en chaînes : une colonne
+// date serait lue en Date à minuit UTC, avec un risque de décalage d'un jour.
+model Bet {
+  id           String           @id @default(cuid())
+  leagueId     String
+  league       League           @relation(fields: [leagueId], references: [id], onDelete: Cascade)
+  stake        String
+  startDay     String
+  endDay       String
+  createdAt    DateTime         @default(now()) @db.Timestamptz(3)
+  participants BetParticipant[]
+
+  @@index([leagueId])
+  @@map("bet")
+}
+
+model BetParticipant {
+  betId    String
+  bet      Bet      @relation(fields: [betId], references: [id], onDelete: Cascade)
+  userId   String
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  joinedAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([betId, userId])
+  @@index([userId])
+  @@map("bet_participant")
 }

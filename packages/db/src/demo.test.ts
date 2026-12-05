@@ -42,6 +42,8 @@ const INPUT: ResetDemoInput = {
     { username: "Tom_Fadeaway", email: "tom_fadeaway@demo.invalid", accuracy: 48 },
   ],
   leagueName: "Ligue de démo",
+  // Jour de la fixture games-2026-11-22.json.
+  today: "2026-11-22",
 };
 
 const DEMO_USERNAMES = [
@@ -72,6 +74,8 @@ interface Tables {
   account: Row[];
   league: Row[];
   leagueMember: Row[];
+  bet: Row[];
+  betParticipant: Row[];
   prediction: Row[];
   game: Row[];
 }
@@ -127,12 +131,15 @@ function createFakeDb(initial: Partial<Tables> = {}) {
     account: [],
     league: [],
     leagueMember: [],
+    bet: [],
+    betParticipant: [],
     prediction: [],
     game: [],
     ...initial,
   };
   const calls: Call[] = [];
   let nextLeagueId = 1;
+  let nextBetId = 1;
 
   function model(name: keyof Tables, methods: Record<string, (args: Row) => unknown>) {
     return Object.fromEntries(
@@ -214,12 +221,33 @@ function createFakeDb(initial: Partial<Tables> = {}) {
       },
       deleteMany: (args) => {
         const { count, removed } = deleteMany("league")(args);
-        // Cascade de la base : les adhésions des ligues supprimées disparaissent aussi.
+        // Cascade de la base : les adhésions, les paris et leurs inscriptions des ligues
+        // supprimées disparaissent aussi.
         const removedIds = new Set(removed.map((league) => league.id));
         tables.leagueMember = tables.leagueMember.filter(
           (member) => !removedIds.has(member.leagueId),
         );
+        const removedBetIds = new Set(
+          tables.bet.filter((bet) => removedIds.has(bet.leagueId)).map((bet) => bet.id),
+        );
+        tables.bet = tables.bet.filter((bet) => !removedBetIds.has(bet.id));
+        tables.betParticipant = tables.betParticipant.filter(
+          (participant) => !removedBetIds.has(participant.betId),
+        );
         return { count };
+      },
+    }),
+    bet: model("bet", {
+      create: (args) => {
+        const { participants, ...data } = dataOf(args);
+        const id = `bet-demo-${String(nextBetId++)}`;
+        tables.bet.push({ id, ...data });
+        if (isRecord(participants) && Array.isArray(participants.create)) {
+          for (const participant of participants.create) {
+            tables.betParticipant.push({ betId: id, ...argsOf(participant) });
+          }
+        }
+        return { id };
       },
     }),
     leagueMember: model("leagueMember", {
@@ -358,6 +386,9 @@ describe("resetDemo", () => {
     expect(tables.account[0]?.password).toBe("hash-2");
     expect(tables.league).toHaveLength(1);
     expect(tables.leagueMember).toHaveLength(6);
+    // L'ancien pari est parti avec l'ancienne ligue : il n'en reste qu'un.
+    expect(tables.bet).toHaveLength(1);
+    expect(tables.betParticipant).toHaveLength(6);
     expect(tables.prediction).toHaveLength(36);
     expect(result).toEqual({ players: 5, games: 6, predictions: 36 });
     // Le prono du visiteur sur le match à venir est effacé, et aucun n'est regénéré dessus.
@@ -406,6 +437,26 @@ describe("resetDemo", () => {
       expect(member.leagueId).toBe(league?.id);
       expect(member.joinedAt).toEqual(SEASON_START_DATE);
     }
+  });
+
+  it("crée dans la ligue de démo un pari « Pizzas » sur les 7 derniers jours, avec tous les comptes inscrits", async () => {
+    const { db, tables } = createFakeDb({ game: structuredClone(gameRows) });
+
+    await resetDemo(db, INPUT, generateId);
+
+    expect(tables.bet).toHaveLength(1);
+    expect(tables.bet[0]).toMatchObject({
+      leagueId: tables.league[0]?.id,
+      stake: "Pizzas",
+      startDay: "2026-11-16",
+      endDay: "2026-11-22",
+    });
+    expect(tables.betParticipant).toEqual(
+      DEMO_USERNAMES.map((username) => ({
+        betId: tables.bet[0]?.id,
+        userId: idOf(tables, username),
+      })),
+    );
   });
 
   it("ne pronostique que les matchs terminés de la saison, avec getDemoPick, compte de démo compris", async () => {
@@ -540,6 +591,7 @@ describe("resetDemo", () => {
     expect(tables.user).toEqual([realClara]);
     expect(tables.account).toEqual([]);
     expect(tables.league).toEqual([]);
+    expect(tables.bet).toEqual([]);
     expect(tables.prediction).toEqual([]);
   });
 

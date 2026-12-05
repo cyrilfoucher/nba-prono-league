@@ -1,5 +1,6 @@
 import { classNames } from "../../components/class-names";
 import { CreatorBadge } from "../CreatorBadge";
+import { LoserBadge } from "./LoserBadge";
 import styles from "./LeagueRankingTable.module.css";
 import type { RankingRow } from "./ranking-rows";
 
@@ -8,9 +9,25 @@ interface LeagueRankingTableProps {
   labelledBy: string;
   rows: RankingRow[];
   currentUserId: string;
+  // Texte sous le tableau : par défaut, la règle du classement de la ligue.
+  legend?: string;
+  // Joueurs marqués « Perdant » (classement final d'un pari).
+  loserIds?: readonly string[];
+  // Badge « Perdant provisoire » à la place de « Perdant » (pari en cours).
+  provisionalLosers?: boolean;
 }
 
-export function LeagueRankingTable({ labelledBy, rows, currentUserId }: LeagueRankingTableProps) {
+const LEAGUE_LEGEND =
+  "1 point par bon vainqueur. Seuls les matchs terminés, commencés après l’arrivée dans la ligue, comptent.";
+
+export function LeagueRankingTable({
+  labelledBy,
+  rows,
+  currentUserId,
+  legend = LEAGUE_LEGEND,
+  loserIds = [],
+  provisionalLosers = false,
+}: LeagueRankingTableProps) {
   return (
     <>
       <table className={styles.table} aria-labelledby={labelledBy}>
@@ -48,6 +65,9 @@ export function LeagueRankingTable({ labelledBy, rows, currentUserId }: LeagueRa
                     <span className={styles.username}>{row.username}</span>
                     {isCurrentUser && <span className="visually-hidden"> (compte connecté)</span>}
                     {row.isCreator && <CreatorBadge />}
+                    {loserIds.includes(row.userId) && (
+                      <LoserBadge provisional={provisionalLosers} />
+                    )}
                   </span>
                 </th>
                 <td className={classNames(styles.number, styles.points)}>{row.points}</td>
@@ -57,10 +77,7 @@ export function LeagueRankingTable({ labelledBy, rows, currentUserId }: LeagueRa
           })}
         </tbody>
       </table>
-      <p className={styles.legend}>
-        1 point par bon vainqueur. Seuls les matchs terminés, commencés après l’arrivée dans la
-        ligue, comptent.
-      </p>
+      <p className={styles.legend}>{legend}</p>
     </>
   );
 }

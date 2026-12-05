@@ -1,7 +1,7 @@
 import type { RankingEntry } from "@repo/core";
 import { describe, expect, it } from "vitest";
 
-import { sortRankingRows, toRankingRows } from "./ranking-rows";
+import { getRowUsernames, sortRankingRows, toRankingRows, type RankingRow } from "./ranking-rows";
 
 describe("toRankingRows", () => {
   const members = [
@@ -82,5 +82,31 @@ describe("sortRankingRows", () => {
     sortRankingRows(rows);
 
     expect(rows.map((row) => row.username)).toEqual(["B", "A"]);
+  });
+});
+
+describe("getRowUsernames", () => {
+  const rows: RankingRow[] = [
+    { userId: "a", username: "Alice", isCreator: true, rank: 1, points: 5, predictionCount: 6 },
+    { userId: "b", username: "Bruno", isCreator: false, rank: 2, points: 3, predictionCount: 6 },
+    { userId: "c", username: "Chloé", isCreator: false, rank: 3, points: 1, predictionCount: 6 },
+    { userId: "d", username: "David", isCreator: false, rank: 3, points: 1, predictionCount: 4 },
+  ];
+
+  it("renvoie le pseudo d'un seul perdant", () => {
+    expect(getRowUsernames(rows, ["c"])).toEqual(["Chloé"]);
+  });
+
+  it("renvoie les pseudos dans l'ordre du classement, pas dans l'ordre des ids reçus", () => {
+    expect(getRowUsernames(rows, ["d", "c"])).toEqual(["Chloé", "David"]);
+  });
+
+  it("ignore un id qui n'a pas de ligne dans le classement", () => {
+    expect(getRowUsernames(rows, ["z", "c"])).toEqual(["Chloé"]);
+  });
+
+  it("renvoie une liste vide sans id ou sans ligne", () => {
+    expect(getRowUsernames(rows, [])).toEqual([]);
+    expect(getRowUsernames([], ["a"])).toEqual([]);
   });
 });

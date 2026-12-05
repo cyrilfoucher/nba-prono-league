@@ -5,7 +5,7 @@ import styles from "./TextField.module.css";
 interface TextFieldProps {
   label: string;
   name: string;
-  type?: "text" | "email" | "password";
+  type?: "text" | "email" | "password" | "date";
   autoComplete: HTMLInputAutoCompleteAttribute;
   required?: boolean;
   // Aide affichée sous le champ, toujours lue par les lecteurs d'écran.

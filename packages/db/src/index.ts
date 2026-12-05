@@ -1,6 +1,19 @@
 export { prisma } from "./client";
 export type { PrismaClient } from "./generated/prisma/client";
 export {
+  createBet,
+  getBetRanking,
+  getBetsOfLeague,
+  joinBet,
+  leaveBet,
+  type BetAccessError,
+  type BetParticipantView,
+  type BetView,
+  type CreateBetResult,
+  type JoinBetResult,
+  type LeaveBetResult,
+} from "./bets";
+export {
   DemoAccountConflictError,
   resetDemo,
   type ResetDemoInput,

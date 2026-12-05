@@ -39,3 +39,8 @@ export function sortRankingRows<Row extends Pick<RankingRow, "rank" | "username"
       a.rank - b.rank || a.username.localeCompare(b.username, "fr", { sensitivity: "base" }),
   );
 }
+
+// Pseudos des lignes choisies (les perdants d'un pari), dans l'ordre du classement.
+export function getRowUsernames(rows: RankingRow[], userIds: readonly string[]): string[] {
+  return rows.filter((row) => userIds.includes(row.userId)).map((row) => row.username);
+}

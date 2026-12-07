@@ -37,9 +37,8 @@ export { getProfileOfUser, type UserProfile } from "./profile";
 export { consumeRateLimit, type RateLimitResult } from "./rate-limit";
 export {
   createLeague,
-  getLeagueByInviteCode,
-  getLeagueCreatorUsername,
   getLeagueForMember,
+  getLeagueInvitation,
   getLeaguesOfUser,
   getLeagueStandingsOfUser,
   joinLeague,

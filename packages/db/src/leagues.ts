@@ -2,8 +2,8 @@ import {
   generateInviteCode,
   getJoinLeagueError,
   leagueSchema,
-  normalizeInviteCode,
   type JoinLeagueError,
+  type JoinLeagueInput,
   type LeagueInput,
   type RankingGame,
   type RankingMember,
@@ -40,6 +40,8 @@ export interface LeagueDetail {
   // Pseudo exact (colonne username, en minuscules) du créateur, jamais le nom affiché ;
   // null si le créateur a supprimé son compte.
   creatorUsername: string | null;
+  // Pseudo du créateur tel qu'il l'a saisi, pour l'affichage ; null s'il a supprimé son compte.
+  creatorDisplayName: string | null;
   members: LeagueMemberView[];
 }
 
@@ -84,16 +86,18 @@ export async function createLeague(
 export async function joinLeague(
   db: PrismaClient,
   userId: string,
-  rawInviteCode: string,
+  input: JoinLeagueInput,
 ): Promise<JoinLeagueResult> {
-  const inviteCode = normalizeInviteCode(rawInviteCode);
-
   try {
     return await db.$transaction(async (tx): Promise<JoinLeagueResult> => {
       // FOR UPDATE verrouille la ligue jusqu'à la fin de la transaction : deux adhésions
       // simultanées passent l'une après l'autre, la seconde voit donc la dernière place prise.
+      // OF "league" : seule la ligue est verrouillée, pas le compte du créateur.
       const rows = await tx.$queryRaw<{ id: string }[]>`
-        SELECT "id" FROM "league" WHERE "inviteCode" = ${inviteCode} FOR UPDATE
+        SELECT "league"."id" FROM "league"
+        JOIN "user" ON "user"."id" = "league"."creatorId"
+        WHERE "league"."inviteCode" = ${input.code} AND "user"."username" = ${input.creatorUsername}
+        FOR UPDATE OF "league"
       `;
       const league = rows[0];
       if (!league) {
@@ -148,7 +152,7 @@ export async function getLeagueForMember(
   const league = await db.league.findFirst({
     where: { id: leagueId, members: { some: { userId } } },
     include: {
-      creator: { select: { username: true } },
+      creator: { select: { username: true, displayUsername: true } },
       members: {
         include: {
           user: { select: { id: true, name: true, username: true, displayUsername: true } },
@@ -166,6 +170,9 @@ export async function getLeagueForMember(
     inviteCode: league.inviteCode,
     createdAt: league.createdAt,
     creatorUsername: league.creator?.username ?? null,
+    creatorDisplayName: league.creator
+      ? (league.creator.displayUsername ?? league.creator.username)
+      : null,
     members: league.members.map((member) => ({
       id: member.user.id,
       username: member.user.displayUsername ?? member.user.username ?? member.user.name,
@@ -179,34 +186,34 @@ export interface LeagueInvitation {
   id: string;
   name: string;
   memberCount: number;
+  // Pseudo du créateur tel qu'il l'a saisi, pour l'affichage.
+  creatorName: string;
 }
 
-// Aperçu d'une ligue à partir de son code, pour la page d'invitation.
-export async function getLeagueByInviteCode(
+// Aperçu d'une ligue à partir de son code et du pseudo de son créateur, pour la page
+// d'invitation. Une ligue dont le créateur a supprimé son compte n'est plus trouvable.
+export async function getLeagueInvitation(
   db: PrismaClient,
-  rawInviteCode: string,
+  input: JoinLeagueInput,
 ): Promise<LeagueInvitation | null> {
-  const league = await db.league.findUnique({
-    where: { inviteCode: normalizeInviteCode(rawInviteCode) },
-    select: { id: true, name: true, _count: { select: { members: true } } },
+  const league = await db.league.findFirst({
+    where: { inviteCode: input.code, creator: { username: input.creatorUsername } },
+    select: {
+      id: true,
+      name: true,
+      creator: { select: { displayUsername: true } },
+      _count: { select: { members: true } },
+    },
   });
   if (!league) {
     return null;
   }
-  return { id: league.id, name: league.name, memberCount: league._count.members };
-}
-
-// Pseudo (en minuscules) du créateur de la ligue qui a ce code, ou null si la ligue n'existe
-// pas ou n'a plus de créateur.
-export async function getLeagueCreatorUsername(
-  db: PrismaClient,
-  rawInviteCode: string,
-): Promise<string | null> {
-  const league = await db.league.findUnique({
-    where: { inviteCode: normalizeInviteCode(rawInviteCode) },
-    select: { creator: { select: { username: true } } },
-  });
-  return league?.creator?.username ?? null;
+  return {
+    id: league.id,
+    name: league.name,
+    memberCount: league._count.members,
+    creatorName: league.creator?.displayUsername ?? input.creatorUsername,
+  };
 }
 
 export interface LeagueStandingsLeague {

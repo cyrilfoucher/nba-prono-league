@@ -6,7 +6,7 @@ export type JoinLeagueFailure = JoinLeagueError | "league-not-found" | "demo-lea
 const JOIN_LEAGUE_MESSAGES: Record<JoinLeagueFailure, string> = {
   "already-member": "Déjà membre de cette ligue.",
   "league-full": `Cette ligue est complète (${String(MAX_LEAGUE_MEMBERS)} membres maximum).`,
-  "league-not-found": "Aucune ligue ne correspond à ce code d'invitation.",
+  "league-not-found": "Aucune ligue ne correspond à ce pseudo et à ce code.",
   "demo-league": "La ligue de démo est réservée aux comptes de démo.",
 };
 

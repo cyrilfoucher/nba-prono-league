@@ -14,9 +14,9 @@ describe("getJoinLeagueErrorMessage", () => {
     );
   });
 
-  it("signale un code d'invitation inconnu", () => {
+  it("signale une ligue introuvable", () => {
     expect(getJoinLeagueErrorMessage("league-not-found")).toBe(
-      "Aucune ligue ne correspond à ce code d'invitation.",
+      "Aucune ligue ne correspond à ce pseudo et à ce code.",
     );
   });
 });

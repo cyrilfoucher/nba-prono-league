@@ -24,6 +24,8 @@ plutôt que comme un exercice :
 - des ligues privées, rejointes avec le pseudo du créateur et un code d'invitation (pour
   qu'un code tapé au hasard ne vise qu'une seule ligue), et un classement qui gère les
   égalités et l'arrivée d'un joueur en cours de saison ;
+- les pronostics de chaque membre d'une ligue, visibles seulement à partir du coup d'envoi
+  (personne ne peut copier le choix d'un autre) ;
 - des paris entre membres d'une ligue (pizzas, kebabs…) sur une période choisie par le
   créateur : le ou les derniers du classement de la période offrent l'enjeu ;
 - un historique des pronostics paginé, filtrable et triable ;
@@ -34,6 +36,10 @@ plutôt que comme un exercice :
 ![Matchs du jour et saisie des pronostics](docs/screenshots/matchs.png)
 
 ![Page d'une ligue et son classement](docs/screenshots/ligue.png)
+
+![Pari entre amis : classement, perdant provisoire et paris précédents](docs/screenshots/paris.png)
+
+![Pronostics d'un membre de la ligue](docs/screenshots/membre.png)
 
 ![Historique des pronostics](docs/screenshots/pronos.png)
 

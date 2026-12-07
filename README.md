@@ -21,8 +21,9 @@ plutôt que comme un exercice :
 
 - de vraies données NBA (API BALLDONTLIE), collectées automatiquement toutes les heures ;
 - des comptes avec Better Auth, protégés contre les essais en rafale ;
-- des ligues privées avec code d'invitation, et un classement qui gère les égalités et
-  l'arrivée d'un joueur en cours de saison ;
+- des ligues privées, rejointes avec le pseudo du créateur et un code d'invitation (pour
+  qu'un code tapé au hasard ne vise qu'une seule ligue), et un classement qui gère les
+  égalités et l'arrivée d'un joueur en cours de saison ;
 - des paris entre membres d'une ligue (pizzas, kebabs…) sur une période choisie par le
   créateur : le ou les derniers du classement de la période offrent l'enjeu ;
 - un historique des pronostics paginé, filtrable et triable ;

@@ -39,6 +39,7 @@ export {
   createLeague,
   getLeagueForMember,
   getLeagueInvitation,
+  getMemberPredictionsInLeague,
   getLeaguesOfUser,
   getLeagueStandingsOfUser,
   joinLeague,
@@ -49,4 +50,7 @@ export {
   type LeagueStandingsData,
   type LeagueStandingsLeague,
   type LeagueSummary,
+  type MemberPrediction,
+  type MemberPredictions,
+  type MemberPredictionsOptions,
 } from "./leagues";

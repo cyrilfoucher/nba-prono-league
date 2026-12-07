@@ -128,7 +128,7 @@ export interface SeasonPrediction {
 
 const TEAM_SELECT = { id: true, name: true, abbreviation: true, conference: true } as const;
 
-const SEASON_PREDICTION_SELECT = {
+export const SEASON_PREDICTION_SELECT = {
   pick: true,
   game: {
     select: {

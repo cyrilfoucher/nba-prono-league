@@ -9,7 +9,7 @@ import {
 import { BetMembershipButton } from "./BetMembershipButton";
 import type { CurrentBetData } from "./bet-data";
 import styles from "./BetSection.module.css";
-import { LeagueRankingTable } from "./LeagueRankingTable";
+import { LeagueRankingTable, type RankingRowHref } from "./LeagueRankingTable";
 import { getRowUsernames } from "./ranking-rows";
 
 const BET_LEGEND =
@@ -18,9 +18,11 @@ const BET_LEGEND =
 interface CurrentBetProps {
   current: CurrentBetData;
   currentUserId: string;
+  // Lien de chaque ligne du classement vers les pronos du participant sur la période.
+  rowHref?: RankingRowHref;
 }
 
-export function CurrentBet({ current, currentUserId }: CurrentBetProps) {
+export function CurrentBet({ current, currentUserId, rowHref }: CurrentBetProps) {
   const { bet, status } = current;
   return (
     <div className={styles.block}>
@@ -32,7 +34,7 @@ export function CurrentBet({ current, currentUserId }: CurrentBetProps) {
       {status === "a-venir" && <UpcomingBet current={current} currentUserId={currentUserId} />}
       {status === "annule" && <p className={styles.notice}>Pari annulé : pas assez d'inscrits.</p>}
       {(status === "en-cours" || status === "termine") && (
-        <BetRanking current={current} currentUserId={currentUserId} />
+        <BetRanking current={current} currentUserId={currentUserId} rowHref={rowHref} />
       )}
     </div>
   );
@@ -62,7 +64,7 @@ function UpcomingBet({ current, currentUserId }: CurrentBetProps) {
   );
 }
 
-function BetRanking({ current, currentUserId }: CurrentBetProps) {
+function BetRanking({ current, currentUserId, rowHref }: CurrentBetProps) {
   const { bet, status, rows, loserIds } = current;
   const headingId = `classement-pari-${bet.id}`;
   const loserNames = getRowUsernames(rows, loserIds);
@@ -85,6 +87,7 @@ function BetRanking({ current, currentUserId }: CurrentBetProps) {
           legend={BET_LEGEND}
           loserIds={loserIds}
           provisionalLosers={provisional}
+          rowHref={rowHref}
         />
       )}
     </>

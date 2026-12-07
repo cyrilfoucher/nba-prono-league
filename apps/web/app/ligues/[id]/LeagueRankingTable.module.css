@@ -63,6 +63,24 @@
   font-weight: var(--font-weight-medium);
 }
 
+/* Le lien rétrécit comme le pseudo : un pseudo long reste coupé par des points de suspension. */
+.memberLink {
+  display: flex;
+  min-width: 0;
+  color: inherit;
+}
+
+.memberLink .username {
+  text-decoration: underline;
+  text-decoration-color: var(--color-text-muted);
+  text-underline-offset: 0.2em;
+}
+
+.memberLink:hover .username {
+  color: var(--color-accent-text);
+  text-decoration-color: currentColor;
+}
+
 .currentUser .username {
   font-weight: var(--font-weight-bold);
 }

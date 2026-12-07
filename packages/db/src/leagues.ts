@@ -1,17 +1,28 @@
 import {
+  clampHistoryPage,
   generateInviteCode,
+  getHistoryPageCount,
   getJoinLeagueError,
+  getParisDayRange,
+  getPredictionResult,
+  isPredictionVisible,
   leagueSchema,
+  parseHistoryPage,
+  parseHistoryPageSize,
+  SEASON_START,
+  type Game,
+  type GameSide,
   type JoinLeagueError,
   type JoinLeagueInput,
   type LeagueInput,
+  type PredictionResult,
   type RankingGame,
   type RankingMember,
   type RankingPrediction,
 } from "@repo/core";
 
-import type { PrismaClient } from "./generated/prisma/client";
-import { getFinalPredictionsOfUsers } from "./predictions";
+import type { Prisma, PrismaClient } from "./generated/prisma/client";
+import { getFinalPredictionsOfUsers, SEASON_PREDICTION_SELECT } from "./predictions";
 import { isUniqueViolation } from "./prisma-errors";
 
 const MAX_INVITE_CODE_ATTEMPTS = 5;
@@ -250,4 +261,102 @@ export async function getLeagueStandingsOfUser(
   const memberIds = new Set(leagues.flatMap((league) => league.members.map((m) => m.userId)));
   const { predictions, games } = await getFinalPredictionsOfUsers(db, [...memberIds]);
   return { leagues, predictions, games };
+}
+
+export interface MemberPrediction {
+  pick: GameSide;
+  game: Game;
+  // null tant que le match n'a pas de vainqueur.
+  result: PredictionResult | null;
+}
+
+export interface MemberPredictions {
+  member: { id: string; username: string };
+  predictions: MemberPrediction[];
+  total: number;
+  pageCount: number;
+  page: number;
+}
+
+export interface MemberPredictionsOptions {
+  betId?: string;
+  page?: string;
+  pageSize?: string;
+}
+
+// Une page des pronostics d'un membre de la ligue, du match le plus récent au plus ancien,
+// limitée à la période d'un pari si betId est donné. Renvoie null si la ligue, l'un des deux
+// joueurs ou le pari manque : même réponse dans tous les cas, on n'apprend rien de la ligue.
+export async function getMemberPredictionsInLeague(
+  db: PrismaClient,
+  leagueId: string,
+  viewerId: string,
+  memberId: string,
+  options: MemberPredictionsOptions,
+  now: Date = new Date(),
+): Promise<MemberPredictions | null> {
+  const memberships = await db.leagueMember.findMany({
+    where: { leagueId, userId: { in: [viewerId, memberId] } },
+    select: {
+      userId: true,
+      joinedAt: true,
+      user: { select: { name: true, username: true, displayUsername: true } },
+    },
+  });
+  const viewer = memberships.find((m) => m.userId === viewerId);
+  const member = memberships.find((m) => m.userId === memberId);
+  if (!viewer || !member) {
+    return null;
+  }
+
+  let period: Prisma.DateTimeFilter<"Game">;
+  if (options.betId === undefined) {
+    // Comme le classement de la ligue : les matchs d'avant l'arrivée du membre ne comptent pas.
+    const seasonStart = getParisDayRange(SEASON_START).start;
+    const from = member.joinedAt > seasonStart ? member.joinedAt : seasonStart;
+    period = { gte: from };
+  } else {
+    const bet = await db.bet.findFirst({
+      where: { id: options.betId, leagueId, participants: { some: { userId: memberId } } },
+      select: { startDay: true, endDay: true },
+    });
+    if (!bet) {
+      return null;
+    }
+    // Comme getBetRanking : tous les participants partent du premier jour du pari.
+    period = { gte: getParisDayRange(bet.startDay).start, lt: getParisDayRange(bet.endDay).end };
+  }
+
+  // Les pronos d'un autre sur les matchs à venir ne quittent pas la base : total et pages restent justes.
+  const startsAt = viewerId === memberId ? period : { ...period, lte: now };
+  const where: Prisma.PredictionWhereInput = { userId: memberId, game: { startsAt } };
+
+  const pageSize = parseHistoryPageSize(options.pageSize);
+  const total = await db.prediction.count({ where });
+  const pageCount = getHistoryPageCount(total, pageSize);
+  const page = clampHistoryPage(parseHistoryPage(options.page), pageCount);
+
+  const rows = await db.prediction.findMany({
+    where,
+    select: SEASON_PREDICTION_SELECT,
+    orderBy: [{ game: { startsAt: "desc" } }, { game: { id: "desc" } }],
+    skip: (page - 1) * pageSize,
+    take: pageSize,
+  });
+
+  // Filet de sécurité : un prono encore caché ne sort jamais d'ici, même si le filtre SQL change.
+  const predictions = rows
+    .filter(({ game }) => isPredictionVisible(game, memberId, viewerId, now))
+    .map(({ pick, game }) => ({ pick, game, result: getPredictionResult(game, pick) }));
+
+  return {
+    member: {
+      id: memberId,
+      username: member.user.displayUsername ?? member.user.username ?? member.user.name,
+    },
+    predictions,
+    total,
+    pageCount,
+    page,
+  };
 }

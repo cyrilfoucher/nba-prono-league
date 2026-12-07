@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 
 import {
   fetchGamesByDates,
+  getBetStatus,
   getDemoPick,
   getParisDayRange,
   SEASON_START,
@@ -301,6 +302,18 @@ function idOf(tables: Tables, username: string): string {
   return id;
 }
 
+function betByStake(tables: Tables, stake: string): Row {
+  const bet = tables.bet.find((row) => row.stake === stake);
+  if (!bet) {
+    throw new Error(`Pari ${stake} absent`);
+  }
+  return bet;
+}
+
+function participantsOf(tables: Tables, bet: Row): Row[] {
+  return tables.betParticipant.filter((participant) => participant.betId === bet.id);
+}
+
 const WRITE_METHODS = new Set(["create", "createMany", "update", "deleteMany"]);
 
 // ---------------------------------------------------------------------------------------------
@@ -386,9 +399,10 @@ describe("resetDemo", () => {
     expect(tables.account[0]?.password).toBe("hash-2");
     expect(tables.league).toHaveLength(1);
     expect(tables.leagueMember).toHaveLength(6);
-    // L'ancien pari est parti avec l'ancienne ligue : il n'en reste qu'un.
-    expect(tables.bet).toHaveLength(1);
-    expect(tables.betParticipant).toHaveLength(6);
+    // Les anciens paris sont partis avec l'ancienne ligue : il ne reste que les 3 nouveaux.
+    expect(tables.bet).toHaveLength(3);
+    // Pizzas et Kebabs : 6 inscrits chacun ; Tournée : le créateur seul.
+    expect(tables.betParticipant).toHaveLength(13);
     expect(tables.prediction).toHaveLength(36);
     expect(result).toEqual({ players: 5, games: 6, predictions: 36 });
     // Le prono du visiteur sur le match à venir est effacé, et aucun n'est regénéré dessus.
@@ -444,19 +458,110 @@ describe("resetDemo", () => {
 
     await resetDemo(db, INPUT, generateId);
 
-    expect(tables.bet).toHaveLength(1);
-    expect(tables.bet[0]).toMatchObject({
+    const pizzas = betByStake(tables, "Pizzas");
+    expect(pizzas).toMatchObject({
       leagueId: tables.league[0]?.id,
       stake: "Pizzas",
       startDay: "2026-11-16",
       endDay: "2026-11-22",
     });
-    expect(tables.betParticipant).toEqual(
+    expect(participantsOf(tables, pizzas)).toEqual(
       DEMO_USERNAMES.map((username) => ({
-        betId: tables.bet[0]?.id,
+        betId: pizzas.id,
         userId: idOf(tables, username),
       })),
     );
+  });
+
+  it("crée un pari « Kebabs » terminé la semaine précédente, avec tous les comptes inscrits", async () => {
+    const { db, tables } = createFakeDb({ game: structuredClone(gameRows) });
+
+    await resetDemo(db, INPUT, generateId);
+
+    const kebabs = betByStake(tables, "Kebabs");
+    // Minuit à Paris la veille du début.
+    const createdAt = getParisDayRange("2026-11-08").start;
+    expect(kebabs).toMatchObject({
+      leagueId: tables.league[0]?.id,
+      startDay: "2026-11-09",
+      endDay: "2026-11-15",
+      createdAt,
+    });
+    const participants = participantsOf(tables, kebabs);
+    expect(participants).toEqual(
+      DEMO_USERNAMES.map((username) => ({
+        betId: kebabs.id,
+        userId: idOf(tables, username),
+        joinedAt: createdAt,
+      })),
+    );
+    expect(getBetStatus("2026-11-09", "2026-11-15", participants.length, INPUT.today)).toBe(
+      "termine",
+    );
+  });
+
+  it("crée un pari « Tournée » deux semaines plus tôt, annulé faute d'inscrits", async () => {
+    const { db, tables } = createFakeDb({ game: structuredClone(gameRows) });
+
+    await resetDemo(db, INPUT, generateId);
+
+    const tournee = betByStake(tables, "Tournée");
+    const createdAt = getParisDayRange("2026-11-01").start;
+    expect(tournee).toMatchObject({
+      leagueId: tables.league[0]?.id,
+      startDay: "2026-11-02",
+      endDay: "2026-11-08",
+      createdAt,
+    });
+    const participants = participantsOf(tables, tournee);
+    expect(participants).toEqual([
+      { betId: tournee.id, userId: idOf(tables, "moussa_23"), joinedAt: createdAt },
+    ]);
+    expect(getBetStatus("2026-11-02", "2026-11-08", participants.length, INPUT.today)).toBe(
+      "annule",
+    );
+  });
+
+  it("crée des paris dont les périodes ne se chevauchent pas", async () => {
+    const { db, tables } = createFakeDb({ game: structuredClone(gameRows) });
+
+    await resetDemo(db, INPUT, generateId);
+
+    const periods = tables.bet
+      .map((bet) => ({ startDay: String(bet.startDay), endDay: String(bet.endDay) }))
+      .sort((a, b) => a.startDay.localeCompare(b.startDay));
+    expect(periods).toHaveLength(3);
+    for (let i = 1; i < periods.length; i++) {
+      const previous = periods[i - 1];
+      const current = periods[i];
+      expect(previous && current && previous.endDay < current.startDay).toBe(true);
+    }
+  });
+
+  it("classe les paris du plus récent au plus ancien par date de création", async () => {
+    const { db, tables } = createFakeDb({ game: structuredClone(gameRows) });
+    // La base remplit createdAt avec now() quand il est absent : ici, l'heure du test.
+    const now = new Date();
+
+    await resetDemo(db, INPUT, generateId);
+
+    const createdAtOf = (bet: Row): number =>
+      bet.createdAt instanceof Date ? bet.createdAt.getTime() : now.getTime();
+    const sorted = [...tables.bet].sort((a, b) => createdAtOf(b) - createdAtOf(a));
+    expect(sorted.map((bet) => bet.stake)).toEqual(["Pizzas", "Kebabs", "Tournée"]);
+  });
+
+  it("n'écrit aucun perdant en dur dans les paris", async () => {
+    const { db, calls } = createFakeDb({ game: structuredClone(gameRows) });
+
+    await resetDemo(db, INPUT, generateId);
+
+    const betCreates = calls.filter((call) => call.model === "bet" && call.method === "create");
+    expect(betCreates.map((call) => Object.keys(dataOf(call.args)).sort())).toEqual([
+      ["endDay", "leagueId", "participants", "stake", "startDay"],
+      ["createdAt", "endDay", "leagueId", "participants", "stake", "startDay"],
+      ["createdAt", "endDay", "leagueId", "participants", "stake", "startDay"],
+    ]);
   });
 
   it("ne pronostique que les matchs terminés de la saison, avec getDemoPick, compte de démo compris", async () => {

@@ -36,6 +36,7 @@ export { getJoinLeagueError, MAX_LEAGUE_MEMBERS, type JoinLeagueError } from "./
 export {
   getPredictionResult,
   isPredictionOpen,
+  isPredictionVisible,
   type PredictionResult,
   type PredictionResultGame,
 } from "./predictions/rules";

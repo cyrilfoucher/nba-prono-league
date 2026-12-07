@@ -10,6 +10,20 @@ export function isPredictionOpen(
   return game.status === "scheduled" && now < game.startsAt;
 }
 
+// Le prono d'un autre joueur reste caché jusqu'au coup d'envoi, quel que soit le statut du match :
+// un match reporté ou annulé peut être reprogrammé et rouvert aux pronos.
+export function isPredictionVisible(
+  game: Pick<Game, "startsAt">,
+  ownerId: string,
+  viewerId: string,
+  now: Date = new Date(),
+): boolean {
+  if (ownerId === viewerId) {
+    return true;
+  }
+  return now >= game.startsAt;
+}
+
 export type PredictionResultGame = Pick<Game, "status" | "homeScore" | "visitorScore">;
 
 export function getPredictionResult(

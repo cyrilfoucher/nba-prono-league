@@ -27,6 +27,7 @@ import { NOT_FOUND_TITLE } from "../../not-found-title";
 import { Card } from "../../components/Card";
 import { MyLeaguesLink } from "../MyLeaguesLink";
 import { formatMemberCount } from "../format";
+import { betRankingRowHref, memberPredictionsHref } from "../member-predictions-href";
 import type { CurrentBetData, PastBetData } from "./bet-data";
 import { BetSection } from "./BetSection";
 import { InviteDetails } from "./InviteDetails";
@@ -131,6 +132,7 @@ export default async function LeaguePage({ params }: LeaguePageProps) {
   );
   const { current, past } = await loadBets(league.id, user.id, league.members);
   const isCreator = league.members.some((member) => member.id === user.id && member.isCreator);
+  const memberIds = league.members.map((member) => member.id);
 
   return (
     <div className={styles.page}>
@@ -151,7 +153,12 @@ export default async function LeaguePage({ params }: LeaguePageProps) {
             Classement{" "}
             <span className={styles.count}>{formatMemberCount(league.members.length)}</span>
           </h2>
-          <LeagueRankingTable labelledBy="classement-ligue" rows={rows} currentUserId={user.id} />
+          <LeagueRankingTable
+            labelledBy="classement-ligue"
+            rows={rows}
+            currentUserId={user.id}
+            rowHref={(row) => memberPredictionsHref({ leagueId: league.id, memberId: row.userId })}
+          />
         </Card>
         <Card as="section" className={styles.wide} aria-labelledby="pari-ligue">
           <BetSection
@@ -162,6 +169,11 @@ export default async function LeaguePage({ params }: LeaguePageProps) {
             isDemo={user.isDemo}
             current={current}
             past={past}
+            currentRowHref={
+              current === undefined
+                ? undefined
+                : betRankingRowHref(league.id, current.bet.id, memberIds)
+            }
           />
         </Card>
       </div>

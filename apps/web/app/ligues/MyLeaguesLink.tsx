@@ -1,12 +1,5 @@
-import Link from "next/link";
-
-import styles from "./MyLeaguesLink.module.css";
+import { BackLink } from "../components/BackLink";
 
 export function MyLeaguesLink() {
-  return (
-    <Link href="/ligues" className={styles.link}>
-      <span aria-hidden="true">← </span>
-      Mes ligues
-    </Link>
-  );
+  return <BackLink href="/ligues" label="Mes ligues" />;
 }

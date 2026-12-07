@@ -20,6 +20,7 @@ import { connection } from "next/server";
 import { requireCurrentUser } from "../accounts/session";
 import { Card } from "../components/Card";
 import { EmptyState } from "../components/EmptyState";
+import { readParam, type SearchParams } from "../search-params";
 import { HistoryControls } from "./HistoryControls";
 import { HISTORY_ANCHOR, HISTORY_PARAMS, historyHref } from "./history-href";
 import { HistoryPagination } from "./HistoryPagination";
@@ -32,16 +33,8 @@ export const metadata: Metadata = {
   title: "Mes pronos · PronoLeague",
 };
 
-type SearchParams = Record<string, string | string[] | undefined>;
-
 interface PredictionsPageProps {
   searchParams: Promise<SearchParams>;
-}
-
-// Un paramètre répété (?tri=a&tri=b) est ambigu : on le traite comme absent.
-function readParam(searchParams: SearchParams, name: string): string | undefined {
-  const value = searchParams[name];
-  return typeof value === "string" ? value : undefined;
 }
 
 export default async function PredictionsPage({ searchParams }: PredictionsPageProps) {
@@ -122,7 +115,11 @@ export default async function PredictionsPage({ searchParams }: PredictionsPageP
               ) : (
                 <>
                   <PredictionList predictions={history.predictions} />
-                  <HistoryPagination query={query} pageCount={history.pageCount} />
+                  <HistoryPagination
+                    page={query.page}
+                    pageCount={history.pageCount}
+                    pageHref={(page) => historyHref({ ...query, page })}
+                  />
                 </>
               )}
             </>

@@ -1,8 +1,13 @@
+import Link from "next/link";
+
 import { classNames } from "../../components/class-names";
 import { CreatorBadge } from "../CreatorBadge";
 import { LoserBadge } from "./LoserBadge";
 import styles from "./LeagueRankingTable.module.css";
 import type { RankingRow } from "./ranking-rows";
+
+// Adresse de la page des pronos d'un joueur, ou undefined pour une ligne sans lien.
+export type RankingRowHref = (row: RankingRow) => string | undefined;
 
 interface LeagueRankingTableProps {
   // id du titre de la section, qui sert aussi de nom au tableau.
@@ -15,6 +20,8 @@ interface LeagueRankingTableProps {
   loserIds?: readonly string[];
   // Badge « Perdant provisoire » à la place de « Perdant » (pari en cours).
   provisionalLosers?: boolean;
+  // Lien de chaque ligne vers les pronos du joueur. Sans cette prop, aucune ligne n'a de lien.
+  rowHref?: RankingRowHref;
 }
 
 const LEAGUE_LEGEND =
@@ -27,6 +34,7 @@ export function LeagueRankingTable({
   legend = LEAGUE_LEGEND,
   loserIds = [],
   provisionalLosers = false,
+  rowHref,
 }: LeagueRankingTableProps) {
   return (
     <>
@@ -53,6 +61,8 @@ export function LeagueRankingTable({
         <tbody>
           {rows.map((row) => {
             const isCurrentUser = row.userId === currentUserId;
+            const href = rowHref?.(row);
+            const username = <span className={styles.username}>{row.username}</span>;
             return (
               <tr
                 key={row.userId}
@@ -62,7 +72,14 @@ export function LeagueRankingTable({
                 <td className={styles.number}>{row.rank}</td>
                 <th scope="row" className={styles.player}>
                   <span className={styles.playerContent}>
-                    <span className={styles.username}>{row.username}</span>
+                    {href === undefined ? (
+                      username
+                    ) : (
+                      <Link href={href} className={styles.memberLink}>
+                        <span className="visually-hidden">Voir les pronos de </span>
+                        {username}
+                      </Link>
+                    )}
                     {isCurrentUser && <span className="visually-hidden"> (compte connecté)</span>}
                     {row.isCreator && <CreatorBadge />}
                     {loserIds.includes(row.userId) && (

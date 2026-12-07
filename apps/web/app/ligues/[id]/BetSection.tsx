@@ -6,6 +6,7 @@ import type { CurrentBetData, PastBetData } from "./bet-data";
 import styles from "./BetSection.module.css";
 import { CreateBetForm } from "./CreateBetForm";
 import { CurrentBet } from "./CurrentBet";
+import type { RankingRowHref } from "./LeagueRankingTable";
 
 interface BetSectionProps {
   // id du titre de la section, qui sert aussi de nom à la carte.
@@ -16,6 +17,8 @@ interface BetSectionProps {
   isDemo: boolean;
   current: CurrentBetData | undefined;
   past: PastBetData[];
+  // Lien de chaque ligne du classement du pari affiché.
+  currentRowHref?: RankingRowHref;
 }
 
 export function BetSection({
@@ -26,6 +29,7 @@ export function BetSection({
   isDemo,
   current,
   past,
+  currentRowHref,
 }: BetSectionProps) {
   const hasOpenBet = current?.status === "a-venir" || current?.status === "en-cours";
   return (
@@ -39,7 +43,7 @@ export function BetSection({
           description="Le créateur de la ligue peut lancer un pari : un enjeu sur une période, offert par le ou les derniers du classement."
         />
       ) : (
-        <CurrentBet current={current} currentUserId={currentUserId} />
+        <CurrentBet current={current} currentUserId={currentUserId} rowHref={currentRowHref} />
       )}
       {isCreator && !hasOpenBet && (
         <div className={styles.block}>

@@ -20,7 +20,12 @@ export {
   type ChangePasswordInput,
   type SignUpInput,
 } from "./accounts/validation";
-export { leagueSchema, type LeagueInput } from "./leagues/validation";
+export {
+  joinLeagueSchema,
+  leagueSchema,
+  type JoinLeagueInput,
+  type LeagueInput,
+} from "./leagues/validation";
 export {
   generateInviteCode,
   INVITE_CODE_ALPHABET,

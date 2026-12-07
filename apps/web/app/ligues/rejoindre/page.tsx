@@ -12,9 +12,20 @@ export const metadata: Metadata = {
   title: "Rejoindre une ligue · PronoLeague",
 };
 
-export default async function JoinLeaguePage() {
+interface JoinLeaguePageProps {
+  searchParams: Promise<{ code?: string | string[] }>;
+}
+
+export default async function JoinLeaguePage({ searchParams }: JoinLeaguePageProps) {
   await connection();
-  const user = await requireCurrentUser("/ligues/rejoindre");
+  // Code venu d'un ancien lien d'invitation ; un paramètre répété est ignoré.
+  const { code } = await searchParams;
+  const initialCode = typeof code === "string" ? code : undefined;
+  const user = await requireCurrentUser(
+    initialCode === undefined
+      ? "/ligues/rejoindre"
+      : `/ligues/rejoindre?code=${encodeURIComponent(initialCode)}`,
+  );
 
   return (
     <CenteredCardPage title="Rejoindre une ligue" backLink={<MyLeaguesLink />}>
@@ -26,7 +37,7 @@ export default async function JoinLeaguePage() {
           Rejoindre la ligue
         </DisabledButton>
       ) : (
-        <JoinLeagueForm />
+        <JoinLeagueForm initialCode={initialCode} />
       )}
     </CenteredCardPage>
   );

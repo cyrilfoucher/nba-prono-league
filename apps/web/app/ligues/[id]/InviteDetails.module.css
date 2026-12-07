@@ -1,0 +1,28 @@
+/* Pseudo et code côte à côte, l'un sous l'autre quand la place manque. */
+.details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-6);
+  margin-bottom: var(--space-4);
+}
+
+.item {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.label {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.value {
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+  overflow-wrap: anywhere;
+}
+
+.code {
+  letter-spacing: 0.15em;
+  font-variant-numeric: tabular-nums;
+}

@@ -25,11 +25,11 @@ import { requireCurrentUser, type CurrentUser } from "../../accounts/session";
 import { isDemoLeagueCreator } from "../../demo/accounts";
 import { NOT_FOUND_TITLE } from "../../not-found-title";
 import { Card } from "../../components/Card";
-import { CopyLinkButton } from "../CopyLinkButton";
 import { MyLeaguesLink } from "../MyLeaguesLink";
 import { formatMemberCount } from "../format";
 import type { CurrentBetData, PastBetData } from "./bet-data";
 import { BetSection } from "./BetSection";
+import { InviteDetails } from "./InviteDetails";
 import { LeagueRankingTable } from "./LeagueRankingTable";
 import styles from "./page.module.css";
 import { getRowUsernames, sortRankingRows, toRankingRows, type RankingRow } from "./ranking-rows";
@@ -139,15 +139,12 @@ export default async function LeaguePage({ params }: LeaguePageProps) {
       <div className={styles.grid}>
         <Card as="section" accent="var(--color-accent-gradient)">
           <h2 className={styles.sectionTitle}>Inviter des amis</h2>
-          {isDemoLeague ? (
-            <p className={styles.label}>Les invitations sont désactivées pour la ligue de démo.</p>
-          ) : (
-            <>
-              <p className={styles.label}>Code d'invitation</p>
-              <p className={styles.code}>{league.inviteCode}</p>
-              <CopyLinkButton inviteCode={league.inviteCode} />
-            </>
-          )}
+          <InviteDetails
+            inviteCode={league.inviteCode}
+            creatorUsername={league.creatorUsername}
+            creatorDisplayName={league.creatorDisplayName}
+            isDemoLeague={isDemoLeague}
+          />
         </Card>
         <Card as="section">
           <h2 id="classement-ligue" className={styles.sectionTitle}>

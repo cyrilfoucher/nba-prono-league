@@ -37,19 +37,6 @@
   font-weight: var(--font-weight-medium);
 }
 
-.label {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
-}
-
-.code {
-  margin-bottom: var(--space-4);
-  font-size: var(--font-size-xl);
-  font-weight: var(--font-weight-bold);
-  letter-spacing: 0.15em;
-  font-variant-numeric: tabular-nums;
-}
-
 /* La carte du pari occupe toute la largeur de la grille. */
 .wide {
   grid-column: 1 / -1;

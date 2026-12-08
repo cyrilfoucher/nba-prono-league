@@ -50,6 +50,7 @@ export default async function GamesOfDayPage({ searchParams }: GamesOfDayPagePro
               key={game.id}
               game={game}
               pick={picks.get(game.id) ?? null}
+              advice={game.advice}
               isOpen={isPredictionOpen(game)}
               path={path}
               signInHref={signInHref}

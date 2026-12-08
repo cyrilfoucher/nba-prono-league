@@ -1,6 +1,7 @@
-import { getWinner, type Game, type GameSide, type Team } from "@repo/core";
+import { getWinner, type Game, type GameAdvice, type GameSide, type Team } from "@repo/core";
 import type { ReactNode } from "react";
 
+import { GameAdviceNote } from "../advice/GameAdviceNote";
 import { Card } from "../components/Card";
 import { formatShortDate, formatTime } from "./format";
 import styles from "./GameCard.module.css";
@@ -14,6 +15,7 @@ import { getTeamResult } from "./team-result";
 interface GameCardProps {
   game: Game;
   pick: GameSide | null;
+  advice: GameAdvice | null;
   isOpen: boolean;
   path: string;
   // Présent seulement pour un visiteur.
@@ -50,7 +52,7 @@ function renderPrediction({ game, pick, isOpen, path, signInHref }: GameCardProp
 }
 
 export function GameCard(props: GameCardProps) {
-  const { game } = props;
+  const { game, advice, isOpen } = props;
   const { homeTeam, visitorTeam, status, startsAt } = game;
   const winner = getWinner(game);
   const showScore = status === "in_progress" || status === "final";
@@ -86,6 +88,13 @@ export function GameCard(props: GameCardProps) {
         />
       </ul>
       {prediction !== null && <div className={styles.prediction}>{prediction}</div>}
+      {advice !== null && isOpen && (
+        <GameAdviceNote
+          advice={advice}
+          homeTeamName={homeTeam.name}
+          visitorTeamName={visitorTeam.name}
+        />
+      )}
     </Card>
   );
 }

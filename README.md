@@ -28,12 +28,17 @@ plutôt que comme un exercice :
   (personne ne peut copier le choix d'un autre) ;
 - des paris entre membres d'une ligue (pizzas, kebabs…) sur une période choisie par le
   créateur : le ou les derniers du classement de la période offrent l'enjeu ;
+- un conseiller IA (Claude Haiku) qui propose un vainqueur pour chaque match à venir, avec
+  un niveau de confiance et une explication appuyée uniquement sur les statistiques de la
+  saison calculées par l'appli ; le pronostic reste toujours au choix du joueur ;
 - un historique des pronostics paginé, filtrable et triable ;
 - une démo accessible en un clic, réinitialisée chaque nuit.
 
 ## Captures d'écran
 
 ![Matchs du jour et saisie des pronostics](docs/screenshots/matchs.png)
+
+![Avis de l'IA sous les matchs à venir](docs/screenshots/conseil-ia.png)
 
 ![Page d'une ligue et son classement](docs/screenshots/ligue.png)
 
@@ -45,19 +50,20 @@ plutôt que comme un exercice :
 
 ## Stack
 
-| Domaine          | Choix                                                                      |
-| ---------------- | -------------------------------------------------------------------------- |
-| Monorepo         | pnpm 12 (workspaces) + Turborepo 2                                         |
-| Web              | Next.js 16 (App Router), React 19                                          |
-| Langage          | TypeScript strict : TypeScript 7 pour `tsc`, TypeScript 6 pour les outils  |
-| Base de données  | PostgreSQL chez Neon, avec Prisma 7                                        |
-| Authentification | Better Auth                                                                |
-| Validation       | Zod 4                                                                      |
-| Ballon 3D        | three.js                                                                   |
-| Tests            | Vitest                                                                     |
-| Données          | API BALLDONTLIE (plan gratuit)                                             |
-| Déploiement      | Vercel ; collecte et remise à zéro de la démo déclenchées par cron-job.org |
-| Environnement    | Node 26                                                                    |
+| Domaine          | Choix                                                                     |
+| ---------------- | ------------------------------------------------------------------------- |
+| Monorepo         | pnpm 12 (workspaces) + Turborepo 2                                        |
+| Web              | Next.js 16 (App Router), React 19                                         |
+| Langage          | TypeScript strict : TypeScript 7 pour `tsc`, TypeScript 6 pour les outils |
+| Base de données  | PostgreSQL chez Neon, avec Prisma 7                                       |
+| Authentification | Better Auth                                                               |
+| Validation       | Zod 4                                                                     |
+| Ballon 3D        | three.js                                                                  |
+| Tests            | Vitest                                                                    |
+| Données          | API BALLDONTLIE (plan gratuit)                                            |
+| IA               | Claude Haiku 5.5 (API Anthropic, SDK officiel)                            |
+| Déploiement      | Vercel ; collecte, conseils IA et démo déclenchés par cron-job.org        |
+| Environnement    | Node 26                                                                   |
 
 Les raisons de ces choix sont détaillées dans les
 [décisions d'architecture](#décisions-darchitecture).
@@ -144,6 +150,8 @@ Le rôle de chaque variable et la façon d'obtenir sa valeur sont décrits dans
 - `BETTER_AUTH_URL`
 - `DEMO_RESET_SECRET`
 - `DEMO_PASSWORD`
+- `ANTHROPIC_API_KEY`
+- `ADVICE_SECRET`
 
 ## Tests
 
@@ -197,12 +205,14 @@ La base a deux branches :
 
 ### cron-job.org
 
-Deux tâches appellent les routes protégées de la production :
+Trois tâches appellent les routes protégées de la production :
 
 - **collecte** sur `/api/collect`, avec `CRON_SECRET` : toutes les heures, pour le
   calendrier et les scores ;
 - **remise à zéro de la démo** sur `/api/demo/reset`, avec `DEMO_RESET_SECRET` : chaque
-  jour à 6 h 17 (heure de Paris), après la collecte des matchs de la nuit.
+  jour à 6 h 17 (heure de Paris), après la collecte des matchs de la nuit ;
+- **conseils IA** sur `/api/advice`, avec `ADVICE_SECRET` : chaque jour à 12 h 17 (heure
+  de Paris), pour les matchs des 36 heures suivantes qui n'ont pas encore de conseil.
 
 ## Décisions d'architecture
 

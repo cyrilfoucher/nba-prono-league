@@ -9,10 +9,13 @@ Ce projet est le portfolio de Cyril, développeur en reconversion. **Le but est 
 comprenne entièrement le code.** La répartition est stricte :
 
 - **Cyril écrit la logique métier** : client BALLDONTLIE, calcul des points,
-  verrouillage des pronostics, classements, statistiques, accès aux données. Elle vit
-  dans `packages/core`.
-- **Les agents font le reste** : composants et pages, design, configuration, tests,
-  relecture.
+  verrouillage des pronostics, classements, statistiques, règles du conseiller IA. Elle
+  vit dans `packages/core`.
+- **L'agent `backend` écrit l'accès aux données** (`packages/db`) **et le code
+  serveur** (Server Actions, routes d'API, appels aux services externes), sans recopier
+  de règle métier : il importe celles de `packages/core`.
+- **Les autres agents font le reste** : composants et pages, design, configuration,
+  tests, relecture.
 - **Cyril relit tout** avant chaque commit.
 
 Règles qui en découlent :
@@ -31,8 +34,9 @@ Règles qui en découlent :
 - **V1** : site web responsive. Comptes, ligues privées avec code d'invitation,
   pronostics, verrouillage au coup d'envoi, récupération automatique des résultats,
   points, classements, statistiques personnelles, compte de démo.
+- **Bloc IA**, dans la version en cours, avant la V2 : conseiller IA (un conseil par
+  match), puis assistant avec outils, puis évaluation et serveur MCP.
 - **V2** : application mobile Expo, notifications push, scores en temps réel.
-- **V3** : assistant IA.
 
 On ne code que la version en cours. Pas de fonctionnalité « au cas où ».
 
@@ -150,4 +154,4 @@ Avant de dire qu'une tâche est finie : `pnpm format`, `pnpm lint`, `pnpm check-
 ## Agents du projet
 
 Les agents spécialisés sont dans `.claude/agents/` : `code-reviewer`, `test-writer`,
-`ui-builder`, `devops`. Chacun a un rôle et des droits limités : respecte-les.
+`ui-builder`, `devops`, `backend`. Chacun a un rôle et des droits limités : respecte-les.

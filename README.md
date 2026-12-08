@@ -215,6 +215,7 @@ Deux tâches appellent les routes protégées de la production :
 - [0007 — Limite des tentatives de connexion et d'inscription](docs/decisions/0007-limite-des-tentatives-de-connexion.md)
 - [0008 — Limite du changement de mot de passe et de la suppression de compte](docs/decisions/0008-limite-changement-mot-de-passe-et-suppression.md)
 - [0009 — Compte de démo](docs/decisions/0009-compte-de-demo.md)
+- [0010 — Fournisseur d'IA pour les conseils de match](docs/decisions/0010-fournisseur-ia-pour-les-conseils.md)
 
 ## Ma façon de travailler
 

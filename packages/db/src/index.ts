@@ -1,5 +1,6 @@
 export { prisma } from "./client";
 export type { PrismaClient } from "./generated/prisma/client";
+export { getGamesNeedingAdvice, saveGameAdvice } from "./advice";
 export {
   createBet,
   getBetRanking,
@@ -19,7 +20,7 @@ export {
   type ResetDemoInput,
   type ResetDemoResult,
 } from "./demo";
-export { getFinalGamesOfSeason, getGamesOfDay, saveGames } from "./games";
+export { getFinalGamesOfSeason, getGamesOfDay, saveGames, type GameOfDay } from "./games";
 export {
   getFinalPredictionsOfUsers,
   getPredictionHistoryOfUser,

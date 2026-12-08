@@ -168,3 +168,6 @@ CLAUDE.local.md
 
 # Client Prisma généré par `prisma generate`
 packages/db/src/generated/
+
+# macOS
+.DS_Store

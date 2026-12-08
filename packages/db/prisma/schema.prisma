@@ -48,6 +48,26 @@ model Game {
   visitorScore  Int?
   isNbaCupFinal Boolean      @default(false)
   predictions   Prediction[]
+  advice        GameAdvice?
+}
+
+enum AdviceConfidence {
+  low
+  medium
+  high
+}
+
+// Conseil de l'IA pour un match : un seul par match, généré avant le coup d'envoi.
+model GameAdvice {
+  gameId      Int              @id
+  game        Game             @relation(fields: [gameId], references: [id])
+  winner      GameSide
+  confidence  AdviceConfidence
+  explanation String
+  model       String
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+
+  @@map("game_advice")
 }
 
 // Tables de Better Auth (voir docs/decisions/0006). Les noms de champs sont ceux attendus par Better Auth.

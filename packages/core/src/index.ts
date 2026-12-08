@@ -81,3 +81,13 @@ export {
   type BetInput,
   type BetStatus,
 } from "./leagues/bet";
+export {
+  getHeadToHead,
+  getHomeAwayRecord,
+  getRecentForm,
+  getRecord,
+  getTeamResult,
+  buildAdvicePrompt,
+  type TeamRecord,
+} from "./advice/team-stats";
+export { gameAdviceSchema, type GameAdvice } from "./advice/advice-schema";

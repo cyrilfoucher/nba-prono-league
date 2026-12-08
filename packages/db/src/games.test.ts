@@ -4,7 +4,7 @@ import { fetchGamesByDates, type Game } from "@repo/core";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { Prisma, PrismaClient } from "./generated/prisma/client";
-import { getFinalGamesOfSeason, getGamesOfDay, saveGames } from "./games";
+import { getFinalGamesOfSeason, getGamesOfDay, saveGames, type GameOfDay } from "./games";
 
 function readFixture(name: string): string {
   return readFileSync(
@@ -38,8 +38,8 @@ function gameById(games: Game[], id: number): Game {
   return game;
 }
 
-function createFakeReadDb(rows: Game[]) {
-  const gameFindMany = vi.fn<(args: Prisma.GameFindManyArgs) => Promise<Game[]>>(() =>
+function createFakeReadDb(rows: Game[] | GameOfDay[]) {
+  const gameFindMany = vi.fn<(args: Prisma.GameFindManyArgs) => Promise<Game[] | GameOfDay[]>>(() =>
     Promise.resolve(rows),
   );
   // getGamesOfDay n'utilise que game.findMany : le reste de PrismaClient est inutile ici.
@@ -288,7 +288,7 @@ describe("getGamesOfDay", () => {
     expect(args?.where).toEqual({ startsAt: { gte: new Date(gte), lt: new Date(lt) } });
   });
 
-  it("inclut les deux équipes et trie par heure de début croissante", async () => {
+  it("inclut les deux équipes et le conseil, et trie par heure de début croissante", async () => {
     const { db, gameFindMany } = createFakeReadDb([]);
 
     await getGamesOfDay(db, "2026-11-22");
@@ -300,17 +300,29 @@ describe("getGamesOfDay", () => {
           lt: new Date("2026-11-22T23:00:00.000Z"),
         },
       },
-      include: { homeTeam: true, visitorTeam: true },
+      include: {
+        homeTeam: true,
+        visitorTeam: true,
+        advice: { select: { winner: true, confidence: true, explanation: true } },
+      },
       orderBy: { startsAt: "asc" },
     });
   });
 
-  it("renvoie tels quels les matchs renvoyés par la base", async () => {
-    const { db } = createFakeReadDb(games);
+  it("renvoie tels quels les matchs renvoyés par la base, avec ou sans conseil", async () => {
+    // Matchs réels de la fixture ; seul le conseil est une donnée de test.
+    const rows: GameOfDay[] = [
+      {
+        ...gameById(games, 21718162),
+        advice: { winner: "home", confidence: "medium", explanation: "Texte de conseil de test." },
+      },
+      { ...gameById(games, 21718163), advice: null },
+    ];
+    const { db } = createFakeReadDb(rows);
 
     const result = await getGamesOfDay(db, "2026-11-22");
 
-    expect(result).toBe(games);
+    expect(result).toBe(rows);
   });
 
   it("renvoie un tableau vide quand la base ne trouve aucun match", async () => {

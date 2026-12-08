@@ -4,6 +4,7 @@ import {
   SEASON_START,
   shiftDay,
   type Game,
+  type GameAdvice,
   type Team,
 } from "@repo/core";
 
@@ -55,11 +56,17 @@ export async function saveGames(db: PrismaClient, games: Game[]): Promise<number
   return games.length;
 }
 
-export async function getGamesOfDay(db: PrismaClient, date: string): Promise<Game[]> {
+export type GameOfDay = Game & { advice: GameAdvice | null };
+
+export async function getGamesOfDay(db: PrismaClient, date: string): Promise<GameOfDay[]> {
   const { start, end } = getParisDayRange(date);
   return db.game.findMany({
     where: { startsAt: { gte: start, lt: end } },
-    include: { homeTeam: true, visitorTeam: true },
+    include: {
+      homeTeam: true,
+      visitorTeam: true,
+      advice: { select: { winner: true, confidence: true, explanation: true } },
+    },
     orderBy: { startsAt: "asc" },
   });
 }

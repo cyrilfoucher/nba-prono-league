@@ -10,7 +10,7 @@ describe("AssistantChat", () => {
 
   it("propose les questions d'exemple quand la conversation est vide", () => {
     for (const question of SUGGESTED_QUESTIONS) {
-      expect(html).toContain(question.replace("'", "&#x27;"));
+      expect(html).toContain(question.replaceAll("'", "&#x27;"));
     }
   });
 

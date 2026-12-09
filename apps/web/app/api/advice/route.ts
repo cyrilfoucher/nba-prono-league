@@ -4,6 +4,7 @@ import { getFinalGamesOfSeason, getGamesNeedingAdvice, prisma, saveGameAdvice } 
 import type { AdviceProvider } from "../../advice/advice-provider";
 import { createAnthropicProvider } from "../../advice/anthropic-provider";
 import { generateAdvice } from "../../advice/generate-advice";
+import { describeError } from "../../describe-error";
 import { isAuthorized, missingEnvResponse, readEnv } from "../protected-route";
 
 // Les matchs sont traités en parallèle et chaque appel à l'IA est borné dans
@@ -11,18 +12,6 @@ import { isAuthorized, missingEnvResponse, readEnv } from "../protected-route";
 export const maxDuration = 60;
 
 type AdviceOutcome = "generated" | "already-exists" | "abandoned";
-
-// Seuls le nom et le statut HTTP sont journalisés : le message peut reprendre la requête envoyée.
-function describeError(error: unknown): { name: string; status?: number } {
-  const name = error instanceof Error ? error.name : "UnknownError";
-  if (typeof error === "object" && error !== null && "status" in error) {
-    const { status } = error;
-    if (typeof status === "number") {
-      return { name, status };
-    }
-  }
-  return { name };
-}
 
 async function adviseGame(
   provider: AdviceProvider,

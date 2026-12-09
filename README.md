@@ -31,6 +31,9 @@ plutôt que comme un exercice :
 - un conseiller IA (Claude Haiku) qui propose un vainqueur pour chaque match à venir, avec
   un niveau de confiance et une explication appuyée uniquement sur les statistiques de la
   saison calculées par l'appli ; le pronostic reste toujours au choix du joueur ;
+- un assistant IA qui répond en français aux questions sur ses pronos, ses ligues, ses
+  paris et les équipes NBA : c'est un agent qui choisit lui-même ses outils (en lecture
+  seule, avec les droits du joueur connecté), et sa réponse s'affiche au fil de l'eau ;
 - un historique des pronostics paginé, filtrable et triable ;
 - une démo accessible en un clic, réinitialisée chaque nuit.
 
@@ -39,6 +42,8 @@ plutôt que comme un exercice :
 ![Matchs du jour et saisie des pronostics](docs/screenshots/matchs.png)
 
 ![Avis de l'IA sous les matchs à venir](docs/screenshots/conseil-ia.png)
+
+![Assistant IA : questions sur la ligue et les équipes NBA](docs/screenshots/assistant-ia.png)
 
 ![Page d'une ligue et son classement](docs/screenshots/ligue.png)
 
@@ -226,6 +231,7 @@ Trois tâches appellent les routes protégées de la production :
 - [0008 — Limite du changement de mot de passe et de la suppression de compte](docs/decisions/0008-limite-changement-mot-de-passe-et-suppression.md)
 - [0009 — Compte de démo](docs/decisions/0009-compte-de-demo.md)
 - [0010 — Fournisseur d'IA pour les conseils de match](docs/decisions/0010-fournisseur-ia-pour-les-conseils.md)
+- [0011 — Assistant IA : outils, boucle d'agent et streaming](docs/decisions/0011-assistant-ia-outils-et-streaming.md)
 
 ## Ma façon de travailler
 

@@ -72,22 +72,23 @@ model GameAdvice {
 
 // Tables de Better Auth (voir docs/decisions/0006). Les noms de champs sont ceux attendus par Better Auth.
 model User {
-  id                String           @id
-  name              String
-  email             String           @unique
-  emailVerified     Boolean          @default(false)
-  image             String?
-  createdAt         DateTime         @default(now()) @db.Timestamptz(3)
-  updatedAt         DateTime         @updatedAt @db.Timestamptz(3)
+  id                      String                   @id
+  name                    String
+  email                   String                   @unique
+  emailVerified           Boolean                  @default(false)
+  image                   String?
+  createdAt               DateTime                 @default(now()) @db.Timestamptz(3)
+  updatedAt               DateTime                 @updatedAt @db.Timestamptz(3)
   // Plugin username : pseudo en minuscules (unique) et forme saisie.
-  username          String?          @unique
-  displayUsername   String?
-  sessions          Session[]
-  accounts          Account[]
-  createdLeagues    League[]         @relation("LeagueCreator")
-  leagueMemberships LeagueMember[]
-  predictions       Prediction[]
-  betParticipations BetParticipant[]
+  username                String?                  @unique
+  displayUsername         String?
+  sessions                Session[]
+  accounts                Account[]
+  createdLeagues          League[]                 @relation("LeagueCreator")
+  leagueMemberships       LeagueMember[]
+  predictions             Prediction[]
+  betParticipations       BetParticipant[]
+  assistantQuestionCounts AssistantQuestionCount[]
 
   @@map("user")
 }
@@ -157,6 +158,18 @@ model AuthAttempt {
   windowStart BigInt
 
   @@map("auth_attempt")
+}
+
+// Questions posées à l'assistant IA par joueur et par jour de Paris (AAAA-MM-JJ, comme Bet).
+// Le compte de démo, partagé, n'a qu'un compteur.
+model AssistantQuestionCount {
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  day    String
+  count  Int
+
+  @@id([userId, day])
+  @@map("assistant_question_count")
 }
 
 // Ligues privées. Si le créateur supprime son compte, la ligue reste sans créateur.

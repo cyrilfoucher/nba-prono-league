@@ -357,6 +357,34 @@ describe("getStandings", () => {
       expect(second).toMatchObject({ wins: 5, losses: 1, gamesBehind: -1.5 });
     });
 
+    it("se calcule par rapport au premier de toute la ligue sans conférence", () => {
+      // Affiches et scores modifiés sauf utaDal (réel) : DAL 4-0 à l'Ouest, ATL 3-0 à l'Est.
+      const games = [
+        ...atlLeads,
+        utaDal,
+        derived(21718166, "DEN", "DAL", 99, 103),
+        derived(21718170, "DAL", "GSW", 110, 100),
+        derived(21718167, "DAL", "OKC", 110, 100),
+      ];
+
+      // ATL : ((4 - 3) + (0 - 0)) / 2 = 0.5 ; MIA 1-1 : 2 ; équipes à 0-1 : 2.5.
+      // Les deux conférences sont mélangées, les 0-1 triées par nom complet.
+      expect(summary(getStandings(games))).toEqual([
+        { team: "DAL", wins: 4, losses: 0, gamesBehind: 0 },
+        { team: "ATL", wins: 3, losses: 0, gamesBehind: 0.5 },
+        { team: "MIA", wins: 1, losses: 1, gamesBehind: 2 },
+        { team: "DEN", wins: 0, losses: 1, gamesBehind: 2.5 },
+        { team: "DET", wins: 0, losses: 1, gamesBehind: 2.5 },
+        { team: "GSW", wins: 0, losses: 1, gamesBehind: 2.5 },
+        { team: "OKC", wins: 0, losses: 1, gamesBehind: 2.5 },
+        { team: "ORL", wins: 0, losses: 1, gamesBehind: 2.5 },
+        { team: "UTA", wins: 0, losses: 1, gamesBehind: 2.5 },
+        { team: "WAS", wins: 0, losses: 1, gamesBehind: 2.5 },
+      ]);
+      // Dans son propre classement, ATL reste premier de l'Est.
+      expect(getStandings(games, "East")[0]).toMatchObject({ wins: 3, gamesBehind: 0 });
+    });
+
     it("vaut 0 pour une équipe à égalité parfaite avec le leader", () => {
       const standings = getStandings(fixtureGames, "West");
 

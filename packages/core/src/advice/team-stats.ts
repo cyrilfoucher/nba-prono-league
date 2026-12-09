@@ -62,17 +62,20 @@ export function getHeadToHead(games: Game[], teamId: number, opponentId: number)
   return getRecord(headToHeadGames, teamId);
 }
 
+// Nombre de matchs pris en compte pour la forme récente, partagé par le conseiller et l'assistant.
+export const RECENT_FORM_GAMES = 10;
+
 // Texte envoyé à l'IA : uniquement des statistiques calculées ici, pour qu'elle n'invente aucun chiffre.
 export function buildAdvicePrompt(game: Game, seasonGames: Game[]): string {
-  const homeForm = getRecentForm(seasonGames, game.homeTeam.id, 10);
-  const visitorForm = getRecentForm(seasonGames, game.visitorTeam.id, 10);
+  const homeForm = getRecentForm(seasonGames, game.homeTeam.id, RECENT_FORM_GAMES);
+  const visitorForm = getRecentForm(seasonGames, game.visitorTeam.id, RECENT_FORM_GAMES);
   const homeRecord = getHomeAwayRecord(seasonGames, game.homeTeam.id);
   const visitorRecord = getHomeAwayRecord(seasonGames, game.visitorTeam.id);
   const headToHead = getHeadToHead(seasonGames, game.homeTeam.id, game.visitorTeam.id);
   const lines = [
     `${game.homeTeam.name} (domicile) contre ${game.visitorTeam.name} (extérieur).`,
-    `${game.homeTeam.name} : ${homeForm.wins} victoires et ${homeForm.losses} défaites sur les 10 derniers matchs, ${homeRecord.home.wins}-${homeRecord.home.losses} à domicile.`,
-    `${game.visitorTeam.name} : ${visitorForm.wins} victoires et ${visitorForm.losses} défaites sur les 10 derniers matchs, ${visitorRecord.away.wins}-${visitorRecord.away.losses} à l'extérieur.`,
+    `${game.homeTeam.name} : ${homeForm.wins} victoires et ${homeForm.losses} défaites sur les ${RECENT_FORM_GAMES} derniers matchs, ${homeRecord.home.wins}-${homeRecord.home.losses} à domicile.`,
+    `${game.visitorTeam.name} : ${visitorForm.wins} victoires et ${visitorForm.losses} défaites sur les ${RECENT_FORM_GAMES} derniers matchs, ${visitorRecord.away.wins}-${visitorRecord.away.losses} à l'extérieur.`,
     `Confrontations cette saison : ${game.homeTeam.name} ${headToHead.wins}-${headToHead.losses}.`,
   ];
   return lines.join("\n");

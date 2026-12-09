@@ -10,6 +10,7 @@ import {
   getRecentForm,
   getRecord,
   getTeamResult,
+  RECENT_FORM_GAMES,
 } from "./team-stats";
 
 const fixture = gamesResponseSchema.parse(
@@ -276,5 +277,32 @@ describe("buildAdvicePrompt", () => {
         "Confrontations cette saison : Atlanta Hawks 0-0.",
       ].join("\n"),
     );
+  });
+
+  it("limite la forme aux RECENT_FORM_GAMES derniers matchs, mais pas les bilans domicile et confrontations", () => {
+    // Le même match réel ATL - DET (20:30 UTC) copié dix fois avec un score inversé
+    // (90 - 100, défaite d'ATL), plus GSW - BOS (01:30 UTC) transformé en ATL - BOS
+    // 110 - 100. Répéter un match est impossible en vrai : c'est le seul moyen d'avoir
+    // plus de dix matchs terminés pour une équipe avec les fixtures disponibles.
+    const upcoming = derived(21718162, "ATL", "DET", null, null, "scheduled");
+    const losses = Array.from({ length: RECENT_FORM_GAMES }, () =>
+      derived(21718162, "ATL", "DET", 90, 100),
+    );
+    const latestWin = derived(21718170, "ATL", "BOS", 110, 100);
+    const seasonGames = [...losses, latestWin];
+    // ATL : 11 matchs terminés, la forme ne garde que la victoire récente et 9 défaites.
+    // DET : 10 victoires à l'extérieur, toutes dans sa forme.
+    expect(buildAdvicePrompt(upcoming, seasonGames)).toEqual(
+      [
+        "Atlanta Hawks (domicile) contre Detroit Pistons (extérieur).",
+        `Atlanta Hawks : 1 victoires et ${String(RECENT_FORM_GAMES - 1)} défaites sur les ${String(RECENT_FORM_GAMES)} derniers matchs, 1-${String(RECENT_FORM_GAMES)} à domicile.`,
+        `Detroit Pistons : ${String(RECENT_FORM_GAMES)} victoires et 0 défaites sur les ${String(RECENT_FORM_GAMES)} derniers matchs, ${String(RECENT_FORM_GAMES)}-0 à l'extérieur.`,
+        `Confrontations cette saison : Atlanta Hawks 0-${String(RECENT_FORM_GAMES)}.`,
+      ].join("\n"),
+    );
+  });
+
+  it("garde une fenêtre de 10 matchs, comme avant la constante", () => {
+    expect(RECENT_FORM_GAMES).toBe(10);
   });
 });

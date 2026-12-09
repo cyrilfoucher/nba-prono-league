@@ -1,6 +1,7 @@
 export { prisma } from "./client";
 export type { PrismaClient } from "./generated/prisma/client";
 export { getGamesNeedingAdvice, saveGameAdvice } from "./advice";
+export { countAssistantQuestion } from "./assistant-usage";
 export {
   createBet,
   getBetRanking,
@@ -36,6 +37,7 @@ export {
 } from "./predictions";
 export { getProfileOfUser, type UserProfile } from "./profile";
 export { consumeRateLimit, type RateLimitResult } from "./rate-limit";
+export { getTeam, getTeams } from "./teams";
 export {
   createLeague,
   getLeagueForMember,

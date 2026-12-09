@@ -8,7 +8,14 @@ import type { DisplayUser } from "../accounts/session";
 import type { Theme } from "../theme/theme";
 import { ThemeSwitcher } from "../theme/ThemeSwitcher";
 import { classNames } from "./class-names";
-import { GamesIcon, LeaguesIcon, PicksIcon, ProfileIcon, RankingsIcon } from "./icons";
+import {
+  AssistantIcon,
+  GamesIcon,
+  LeaguesIcon,
+  PicksIcon,
+  ProfileIcon,
+  RankingsIcon,
+} from "./icons";
 import styles from "./Menu.module.css";
 
 interface MenuItem {
@@ -25,6 +32,7 @@ const MENU_ITEMS: MenuItem[] = [
   { label: "Mes ligues", Icon: LeaguesIcon, href: "/ligues", includesSubpages: true },
   { label: "Classement NBA", Icon: RankingsIcon, href: "/classement" },
   { label: "Mes pronos", Icon: PicksIcon, href: "/pronos" },
+  { label: "Assistant", Icon: AssistantIcon, href: "/assistant" },
   { label: "Profil", Icon: ProfileIcon, href: "/profil" },
 ];
 

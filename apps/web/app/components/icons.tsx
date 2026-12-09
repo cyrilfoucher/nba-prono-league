@@ -61,6 +61,15 @@ export function PicksIcon(props: IconProps) {
   );
 }
 
+export function AssistantIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <path d="M4 5h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9l-4 4v-4H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z" />
+      <path d="M20 2v4M18 4h4" />
+    </BaseIcon>
+  );
+}
+
 export function ProfileIcon(props: IconProps) {
   return (
     <BaseIcon {...props}>

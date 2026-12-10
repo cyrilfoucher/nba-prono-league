@@ -1,9 +1,9 @@
-import { getAvailableDays, shiftDay } from "@repo/core";
+import { formatLongDay, getAvailableDays, shiftDay } from "@repo/core";
 import Link from "next/link";
 
 import { classNames } from "../components/class-names";
 import styles from "./DayPicker.module.css";
-import { formatDayPill, formatLongDay } from "./format";
+import { formatDayPill } from "./format";
 
 const VISIBLE_DAYS = 7;
 

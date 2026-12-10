@@ -13,14 +13,6 @@ const shortDateFormat = new Intl.DateTimeFormat("fr-FR", {
   month: "short",
 });
 
-const longDateFormat = new Intl.DateTimeFormat("fr-FR", {
-  timeZone: PARIS,
-  weekday: "long",
-  day: "numeric",
-  month: "long",
-  year: "numeric",
-});
-
 const pillFormat = new Intl.DateTimeFormat("fr-FR", {
   timeZone: PARIS,
   weekday: "short",
@@ -40,11 +32,6 @@ export function formatTime(date: Date): string {
 // « mer. 26 nov. »
 export function formatShortDate(date: Date): string {
   return shortDateFormat.format(date);
-}
-
-// « mercredi 26 novembre 2026 »
-export function formatLongDay(day: string): string {
-  return longDateFormat.format(dayToDate(day));
 }
 
 // « mer. » et « 26 » séparés pour la pastille du sélecteur de jour.

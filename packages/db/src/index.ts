@@ -21,6 +21,7 @@ export {
   type ResetDemoInput,
   type ResetDemoResult,
 } from "./demo";
+export { getLeagueWithoutUser, getUserIdByUsername, type LeagueWithoutUser } from "./evaluation";
 export { getFinalGamesOfSeason, getGamesOfDay, saveGames, type GameOfDay } from "./games";
 export {
   getFinalPredictionsOfUsers,

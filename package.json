@@ -12,7 +12,8 @@
     "db:generate": "turbo run db:generate",
     "db:migrate": "turbo run db:migrate",
     "db:deploy": "turbo run db:deploy",
-    "prepare": "husky"
+    "prepare": "husky",
+    "eval": "pnpm --filter web eval"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.2.4",

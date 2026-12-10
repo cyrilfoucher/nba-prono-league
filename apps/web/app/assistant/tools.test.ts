@@ -17,8 +17,14 @@ import {
 } from "@repo/db";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { formatTime } from "../games/format";
 import { ASSISTANT_TOOL_NAMES } from "./stream-events";
-import { ASSISTANT_TOOL_DEFINITIONS, createAssistantToolbox, type ToolExecution } from "./tools";
+import {
+  ASSISTANT_TOOL_DEFINITIONS,
+  createAssistantToolbox,
+  createPublicToolbox,
+  type ToolExecution,
+} from "./tools";
 
 const mocks = vi.hoisted(() => ({
   getGamesOfDay: vi.fn<typeof getGamesOfDay>(),
@@ -174,6 +180,70 @@ describe("games_of_day", () => {
         { gameId: game.id, myPick: "Atlanta Hawks", myResult: "correct", predictionOpen: false },
       ],
     });
+  });
+});
+
+describe("outils publics", () => {
+  it("expose seulement games_of_day, standings, teams et team_stats, avec les schémas de l'assistant", () => {
+    const { tools } = createPublicToolbox(prisma);
+
+    expect(tools.map((tool) => tool.name)).toEqual([
+      "games_of_day",
+      "standings",
+      "teams",
+      "team_stats",
+    ]);
+    const assistantNames = ASSISTANT_TOOL_DEFINITIONS.map((tool) => tool.name);
+    for (const tool of tools) {
+      expect(assistantNames).toContain(tool.name);
+    }
+  });
+
+  it("renvoie les matchs et scores sans lire ni renvoyer de prono", async () => {
+    const game = firstGame();
+    mocks.getGamesOfDay.mockResolvedValue([{ ...game, advice: null }]);
+
+    const result = await createPublicToolbox(prisma).execute("games_of_day", {
+      date: "2026-11-22",
+    });
+
+    expect(result.isError).toBe(false);
+    expect(mocks.getPredictionsOfUser).not.toHaveBeenCalled();
+    // Égalité stricte : aucun champ de prono (myPick, myResult, predictionOpen) ne s'y ajoute.
+    expect(parse(result)).toEqual({
+      date: "2026-11-22",
+      games: [
+        {
+          gameId: game.id,
+          time: formatTime(game.startsAt),
+          status: game.status,
+          homeTeam: {
+            teamId: game.homeTeam.id,
+            name: game.homeTeam.name,
+            abbreviation: game.homeTeam.abbreviation,
+          },
+          visitorTeam: {
+            teamId: game.visitorTeam.id,
+            name: game.visitorTeam.name,
+            abbreviation: game.visitorTeam.abbreviation,
+          },
+          homeScore: game.homeScore,
+          visitorScore: game.visitorScore,
+        },
+      ],
+    });
+  });
+
+  it("refuse les outils liés à un joueur comme des outils inconnus", async () => {
+    const toolbox = createPublicToolbox(prisma);
+
+    for (const name of ["my_leagues", "league_ranking"]) {
+      const result = await toolbox.execute(name, {});
+
+      expect(parse(result)).toEqual({ error: "Outil inconnu." });
+    }
+    expect(mocks.getLeaguesOfUser).not.toHaveBeenCalled();
+    expect(mocks.getLeagueForMember).not.toHaveBeenCalled();
   });
 });
 

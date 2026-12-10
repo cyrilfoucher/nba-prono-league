@@ -1,4 +1,4 @@
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
   oxc: {
@@ -6,5 +6,7 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    // L'évaluation de l'assistant appelle la vraie IA : elle ne tourne qu'avec `pnpm eval`.
+    exclude: [...configDefaults.exclude, "**/*.eval.ts"],
   },
 });

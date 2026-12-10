@@ -9,10 +9,12 @@
     "start": "next start",
     "lint": "eslint --max-warnings 0",
     "check-types": "next typegen && tsc --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "eval": "vitest run --config vitest.eval.config.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.17.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@repo/core": "workspace:*",
     "@repo/db": "workspace:*",
     "better-auth": "1.7.29",

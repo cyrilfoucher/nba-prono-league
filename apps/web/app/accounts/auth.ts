@@ -6,6 +6,7 @@ import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/a
 import { nextCookies } from "better-auth/next-js";
 import { username } from "better-auth/plugins";
 
+import { IP_ADDRESS_HEADERS } from "../api/client-ip";
 import {
   DEMO_RESTRICTION_MESSAGES,
   isDemoAccount,
@@ -92,7 +93,7 @@ export const auth = betterAuth({
     customRules: Object.fromEntries(RATE_LIMITED_PATHS.map((path) => [path, false])),
   },
   advanced: {
-    ipAddress: { ipAddressHeaders: ["x-vercel-forwarded-for", "x-forwarded-for"] },
+    ipAddress: { ipAddressHeaders: IP_ADDRESS_HEADERS },
   },
   hooks: {
     // Même validation que le formulaire, pour refuser une requête qui le contourne.

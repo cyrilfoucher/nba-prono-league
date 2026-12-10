@@ -16,6 +16,7 @@ import {
   standingsToolInputSchema,
   teamStatsToolInputSchema,
   teamsToolInputSchema,
+  type Game,
   type GameSide,
   type RankingEntry,
   type Standing,
@@ -62,20 +63,36 @@ export interface AssistantToolbox {
   execute(name: string, input: unknown): Promise<ToolExecution>;
 }
 
-interface Tool {
+export interface PublicToolSpec {
   name: AssistantToolName;
   description: string;
   schema: z.ZodType;
-  run(db: PrismaClient, ctx: AssistantToolContext, input: unknown): Promise<ToolOutput>;
+}
+
+// Outils sans identité, pour le serveur MCP : aucune donnée liée à un joueur.
+export interface PublicToolbox {
+  tools: PublicToolSpec[];
+  // Ne lève jamais d'exception : toute erreur est renvoyée comme résultat d'outil.
+  execute(name: string, input: unknown): Promise<ToolExecution>;
+}
+
+// Ctx : identité du joueur pour l'assistant, unknown pour un outil public qui n'en lit aucune.
+// run est une propriété, pas une méthode : TypeScript vérifie alors Ctx strictement, et refuse
+// dans PUBLIC_TOOLS un outil qui lit l'identité du joueur.
+interface Tool<Ctx> {
+  name: AssistantToolName;
+  description: string;
+  schema: z.ZodType;
+  run: (db: PrismaClient, ctx: Ctx, input: unknown) => Promise<ToolOutput>;
 }
 
 // Le schéma de core valide les paramètres de l'IA avant run : run reçoit un input déjà typé.
-function defineTool<Input>(tool: {
+function defineTool<Ctx, Input>(tool: {
   name: AssistantToolName;
   description: string;
   schema: z.ZodType<Input>;
-  run(db: PrismaClient, ctx: AssistantToolContext, input: Input): Promise<ToolOutput>;
-}): Tool {
+  run: (db: PrismaClient, ctx: Ctx, input: Input) => Promise<ToolOutput>;
+}): Tool<Ctx> {
   return {
     name: tool.name,
     description: tool.description,
@@ -98,12 +115,34 @@ function sideName(side: GameSide, homeTeam: Team, visitorTeam: Team): string {
   return side === "home" ? homeTeam.name : visitorTeam.name;
 }
 
+function publicGameView(game: Game) {
+  return {
+    gameId: game.id,
+    time: formatTime(game.startsAt),
+    status: game.status,
+    homeTeam: teamView(game.homeTeam),
+    visitorTeam: teamView(game.visitorTeam),
+    homeScore: game.homeScore,
+    visitorScore: game.visitorScore,
+  };
+}
+
+const publicGamesOfDayTool = defineTool({
+  name: "games_of_day",
+  description: "Matchs d'un jour de Paris : équipes, heure de Paris, statut et score.",
+  schema: gamesOfDayToolInputSchema,
+  async run(db, _ctx, { date }) {
+    const games = await getGamesOfDay(db, date);
+    return { ok: true, data: { date, games: games.map(publicGameView) } };
+  },
+});
+
 const gamesOfDayTool = defineTool({
   name: "games_of_day",
   description:
     "Matchs d'un jour de Paris : équipes, heure de Paris, statut, score, conseil de l'IA, et pronostic du joueur connecté avec son résultat.",
   schema: gamesOfDayToolInputSchema,
-  async run(db, ctx, { date }) {
+  async run(db, ctx: AssistantToolContext, { date }) {
     const games = await getGamesOfDay(db, date);
     // Seuls les pronos du joueur connecté sont lus : ceux des autres ne quittent pas la base.
     const predictions = await getPredictionsOfUser(
@@ -119,13 +158,7 @@ const gamesOfDayTool = defineTool({
         games: games.map((game) => {
           const pick = pickByGame.get(game.id);
           return {
-            gameId: game.id,
-            time: formatTime(game.startsAt),
-            status: game.status,
-            homeTeam: teamView(game.homeTeam),
-            visitorTeam: teamView(game.visitorTeam),
-            homeScore: game.homeScore,
-            visitorScore: game.visitorScore,
+            ...publicGameView(game),
             predictionOpen: isPredictionOpen(game, ctx.now),
             myPick: pick === undefined ? null : sideName(pick, game.homeTeam, game.visitorTeam),
             myResult: pick === undefined ? null : getPredictionResult(game, pick),
@@ -198,7 +231,7 @@ const leagueRankingTool = defineTool({
   description:
     "Classement d'une ligue du joueur connecté (points, nombre de pronostics terminés) et son pari le plus récent avec son classement. L'identifiant vient de my_leagues.",
   schema: leagueRankingToolInputSchema,
-  async run(db, ctx, { leagueId }) {
+  async run(db, ctx: AssistantToolContext, { leagueId }) {
     // Même réponse pour une ligue inexistante et pour un non-membre : rien n'est révélé.
     const league = await getLeagueForMember(db, leagueId, ctx.userId);
     if (league === null) {
@@ -293,7 +326,7 @@ const myLeaguesTool = defineTool({
   name: "my_leagues",
   description: "Ligues du joueur connecté, avec leur identifiant, à utiliser avec league_ranking.",
   schema: myLeaguesToolInputSchema,
-  async run(db, ctx) {
+  async run(db, ctx: AssistantToolContext) {
     const leagues = await getLeaguesOfUser(db, ctx.userId);
     return {
       ok: true,
@@ -322,7 +355,7 @@ const teamsTool = defineTool({
   },
 });
 
-const TOOLS: Tool[] = [
+const TOOLS: Tool<AssistantToolContext>[] = [
   gamesOfDayTool,
   leagueRankingTool,
   teamStatsTool,
@@ -331,7 +364,14 @@ const TOOLS: Tool[] = [
   teamsTool,
 ];
 
-function toDefinition(tool: Tool): AssistantToolDefinition {
+const PUBLIC_TOOLS: Tool<unknown>[] = [
+  publicGamesOfDayTool,
+  standingsTool,
+  teamsTool,
+  teamStatsTool,
+];
+
+function toDefinition(tool: Tool<AssistantToolContext>): AssistantToolDefinition {
   // Le schéma de core décrit ce que l'IA doit envoyer : on le traduit tel quel en JSON Schema.
   // La clé $schema est retirée : elle ne décrit pas les paramètres.
   const inputSchema = Object.fromEntries(
@@ -344,26 +384,52 @@ function toDefinition(tool: Tool): AssistantToolDefinition {
 
 export const ASSISTANT_TOOL_DEFINITIONS: AssistantToolDefinition[] = TOOLS.map(toDefinition);
 
+async function executeTool<Ctx>(
+  tools: Tool<Ctx>[],
+  db: PrismaClient,
+  ctx: Ctx,
+  call: { name: string; input: unknown; failureLog: string },
+): Promise<ToolExecution> {
+  const tool = tools.find((candidate) => candidate.name === call.name);
+  if (tool === undefined) {
+    return { content: JSON.stringify({ error: "Outil inconnu." }), isError: true };
+  }
+  try {
+    const output = await tool.run(db, ctx, call.input);
+    return output.ok
+      ? { content: JSON.stringify(output.data), isError: false }
+      : { content: JSON.stringify({ error: output.error }), isError: true };
+  } catch (error) {
+    console.error(call.failureLog, { tool: call.name, ...describeError(error) });
+    return { content: JSON.stringify({ error: "Erreur interne." }), isError: true };
+  }
+}
+
 export function createAssistantToolbox(
   db: PrismaClient,
   ctx: AssistantToolContext,
 ): AssistantToolbox {
   return {
     definitions: ASSISTANT_TOOL_DEFINITIONS,
-    async execute(name, input) {
-      const tool = TOOLS.find((candidate) => candidate.name === name);
-      if (tool === undefined) {
-        return { content: JSON.stringify({ error: "Outil inconnu." }), isError: true };
-      }
-      try {
-        const output = await tool.run(db, ctx, input);
-        return output.ok
-          ? { content: JSON.stringify(output.data), isError: false }
-          : { content: JSON.stringify({ error: output.error }), isError: true };
-      } catch (error) {
-        console.error("Échec d'un outil de l'assistant", { tool: name, ...describeError(error) });
-        return { content: JSON.stringify({ error: "Erreur interne." }), isError: true };
-      }
+    execute(name, input) {
+      return executeTool(TOOLS, db, ctx, {
+        name,
+        input,
+        failureLog: "Échec d'un outil de l'assistant",
+      });
+    },
+  };
+}
+
+export function createPublicToolbox(db: PrismaClient): PublicToolbox {
+  return {
+    tools: PUBLIC_TOOLS.map(({ name, description, schema }) => ({ name, description, schema })),
+    execute(name, input) {
+      return executeTool(PUBLIC_TOOLS, db, undefined, {
+        name,
+        input,
+        failureLog: "Échec d'un outil public",
+      });
     },
   };
 }

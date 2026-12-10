@@ -118,3 +118,9 @@ export {
   type StandingsToolInput,
   type TeamStatsToolInput,
 } from "./assistant/assistant-rules";
+export {
+  checkEvalCase,
+  countPassedCases,
+  type AssistantEvalCase,
+  type AssistantEvalRun,
+} from "./assistant/evaluation";

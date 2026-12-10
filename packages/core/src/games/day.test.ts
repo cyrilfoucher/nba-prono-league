@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  formatLongDay,
   getAvailableDays,
   getCurrentParisDay,
   getParisDayRange,
@@ -33,6 +34,18 @@ describe("getCurrentParisDay", () => {
     vi.setSystemTime(new Date("2026-11-25T23:30:00.000Z"));
 
     expect(getCurrentParisDay()).toBe("2026-11-26");
+  });
+});
+
+describe("formatLongDay", () => {
+  it.each([
+    ["2026-11-26", "jeudi 26 novembre 2026"],
+    ["2026-07-14", "mardi 14 juillet 2026"],
+    ["2027-01-01", "vendredi 1 janvier 2027"],
+    ["2026-03-29", "dimanche 29 mars 2026"],
+    ["2026-10-25", "dimanche 25 octobre 2026"],
+  ])("%s s'écrit « %s »", (day, expected) => {
+    expect(formatLongDay(day)).toBe(expected);
   });
 });
 

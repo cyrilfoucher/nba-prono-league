@@ -51,6 +51,19 @@ export function getCurrentParisDay(now: Date = new Date()): string {
   return parisDateTime.format(now).slice(0, 10);
 }
 
+const parisLongDay = new Intl.DateTimeFormat("fr-FR", {
+  timeZone: PARIS_TIME_ZONE,
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+});
+
+// « mercredi 26 novembre 2026 ». Midi UTC tombe toujours le même jour à Paris.
+export function formatLongDay(day: string): string {
+  return parisLongDay.format(new Date(`${day}T12:00:00Z`));
+}
+
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 // Vérifie qu'une chaîne est une date réelle au format AAAA-MM-JJ.

@@ -21,6 +21,8 @@ import {
   type RankingPrediction,
 } from "@repo/core";
 
+import { randomBytes } from "./random-bytes";
+
 import type { Prisma, PrismaClient } from "./generated/prisma/client";
 import { getFinalPredictionsOfUsers, SEASON_PREDICTION_SELECT } from "./predictions";
 import { isUniqueViolation } from "./prisma-errors";
@@ -76,7 +78,7 @@ export async function createLeague(
       return await db.league.create({
         data: {
           name,
-          inviteCode: generateInviteCode(),
+          inviteCode: generateInviteCode(randomBytes),
           creatorId,
           members: { create: { userId: creatorId } },
         },

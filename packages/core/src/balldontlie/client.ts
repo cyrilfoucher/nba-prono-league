@@ -24,7 +24,7 @@ async function fetchGamesPage(
   }
   let response: Response;
   try {
-    response = await fetch(url, { headers: { Authorization: apiKey } });
+    response = await fetch(url.toString(), { headers: { Authorization: apiKey } });
   } catch {
     throw new Error("API BALLDONTLIE injoignable");
   }

@@ -34,6 +34,10 @@ plutôt que comme un exercice :
 - un assistant IA qui répond en français aux questions sur ses pronos, ses ligues, ses
   paris et les équipes NBA : c'est un agent qui choisit lui-même ses outils (en lecture
   seule, avec les droits du joueur connecté), et sa réponse s'affiche au fil de l'eau ;
+- une évaluation de l'assistant : une quinzaine de questions types, lancées contre la
+  vraie IA, qui vérifient les outils appelés et l'absence de données interdites ;
+- un serveur MCP qui ouvre les données publiques (matchs, classement NBA, équipes) aux
+  outils d'IA comme Claude Desktop ou Claude Code ;
 - un historique des pronostics paginé, filtrable et triable ;
 - une démo accessible en un clic, réinitialisée chaque nuit.
 
@@ -171,6 +175,38 @@ Les fixtures sont de vraies réponses de BALLDONTLIE enregistrées dans des fich
 Les cas limites qui en dérivent (scores ou statuts modifiés) suivent les règles de
 l'[ADR 0005](docs/decisions/0005-donnees-de-test-derivees-des-fixtures.md).
 
+### Évaluation de l'assistant IA
+
+L'évaluation pose une quinzaine de questions types à l'assistant, avec la vraie IA et le
+compte de démo de la base de développement. Pour chaque question, elle vérifie les outils
+appelés, les outils interdits et les textes qui ne doivent pas apparaître (une recette,
+un site de paris, le pseudo d'un membre d'une autre ligue…), puis affiche le score et la
+raison de chaque échec :
+
+```bash
+pnpm eval
+```
+
+Elle appelle l'API Anthropic (quelques centimes par lancement) : elle se lance à la main,
+jamais dans la CI. Le score varie d'un lancement à l'autre, il se compare sur plusieurs
+lancements ([ADR 0012](docs/decisions/0012-evaluation-et-serveur-mcp.md)).
+
+## Serveur MCP
+
+L'appli expose un serveur [MCP](https://modelcontextprotocol.io) sur `/api/mcp`, en lecture
+seule et sans compte. Il ne donne accès qu'aux données publiques : matchs d'un jour,
+classement NBA, équipes et statistiques d'une équipe. Aucune ligue, aucun prono, aucun
+compte. Il est limité à 30 requêtes par minute et par adresse IP.
+
+Pour le brancher dans Claude Code :
+
+```bash
+claude mcp add --transport http nba-prono https://nba-prono-league.vercel.app/api/mcp
+```
+
+Puis, dans une nouvelle conversation : « Avec le serveur nba-prono, donne-moi le
+classement de la conférence Ouest. »
+
 ## Intégration continue
 
 Le workflow [.github/workflows/ci.yml](.github/workflows/ci.yml) se lance sur chaque
@@ -232,6 +268,7 @@ Trois tâches appellent les routes protégées de la production :
 - [0009 — Compte de démo](docs/decisions/0009-compte-de-demo.md)
 - [0010 — Fournisseur d'IA pour les conseils de match](docs/decisions/0010-fournisseur-ia-pour-les-conseils.md)
 - [0011 — Assistant IA : outils, boucle d'agent et streaming](docs/decisions/0011-assistant-ia-outils-et-streaming.md)
+- [0012 — Évaluation de l'assistant et serveur MCP](docs/decisions/0012-evaluation-et-serveur-mcp.md)
 
 ## Ma façon de travailler
 

@@ -171,3 +171,9 @@ packages/db/src/generated/
 
 # macOS
 .DS_Store
+
+# Expo (appli mobile)
+.expo/
+expo-env.d.ts
+apps/mobile/ios/
+apps/mobile/android/

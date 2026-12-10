@@ -4,3 +4,12 @@ packages:
 allowBuilds:
   "@prisma/engines": true
   prisma: true
+packageExtensions:
+  # Les types de styled-jsx inclus dans next importent "react" : sans ce pair, ils
+  # prendraient le @types/react hissé, celui de l'appli mobile, et non celui du site.
+  next:
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true

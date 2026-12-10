@@ -5,7 +5,8 @@
   "private": true,
   "exports": {
     "./base": "./base.js",
-    "./next-js": "./next.js"
+    "./next-js": "./next.js",
+    "./react-native": "./react-native.js"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

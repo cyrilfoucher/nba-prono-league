@@ -1,4 +1,10 @@
-import { getCurrentParisDay, isAvailableDay, isPredictionOpen, type GameSide } from "@repo/core";
+import {
+  formatLongDay,
+  getCurrentParisDay,
+  isAvailableDay,
+  isPredictionOpen,
+  type GameSide,
+} from "@repo/core";
 import { getGamesOfDay, getPredictionsOfUser, prisma } from "@repo/db";
 
 import { withNextPath } from "./accounts/redirect";
@@ -6,7 +12,6 @@ import { getCurrentUser } from "./accounts/session";
 import { EmptyState } from "./components/EmptyState";
 import { DemoInvite } from "./demo/DemoInvite";
 import { DayPicker, dayHref } from "./games/DayPicker";
-import { formatLongDay } from "./games/format";
 import { GameCard } from "./games/GameCard";
 import styles from "./page.module.css";
 

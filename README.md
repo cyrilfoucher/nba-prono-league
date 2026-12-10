@@ -81,6 +81,7 @@ Les raisons de ces choix sont détaillées dans les
 
 ```
 apps/web/                   Appli Next.js : pages, Server Actions, routes API
+apps/mobile/                Appli mobile Expo (expo-router)
 packages/core/              Logique métier pure
 packages/db/                Schéma Prisma, migrations et accès aux données
 packages/eslint-config/     Règles ESLint partagées
@@ -91,6 +92,7 @@ docs/decisions/             Décisions d'architecture (ADR)
 - **`apps/web`** : l'appli Next.js, c'est-à-dire les pages, les Server Actions et les
   routes API `/api/collect` (collecte des matchs) et `/api/demo/reset` (remise à zéro
   de la démo).
+- **`apps/mobile`** : l'appli mobile Expo, qui réutilise la logique de `packages/core`.
 - **`packages/core`** : la logique métier pure (client BALLDONTLIE, points,
   verrouillage, classements, statistiques), écrite par Cyril, sauf la génération des
   pronos de démo.
@@ -145,6 +147,17 @@ shell (par exemple avec `export`), ou sa valeur remplacée directement dans la c
    ```bash
    curl -H "Authorization: Bearer $DEMO_RESET_SECRET" http://localhost:3000/api/demo/reset
    ```
+
+### Appli mobile
+
+L'appli mobile (Expo, dans `apps/mobile`) se lance à part, car Expo est interactif :
+
+```bash
+pnpm --filter mobile start
+```
+
+Le terminal affiche un QR code à scanner avec l'appli Expo Go, ou propose d'ouvrir un
+émulateur Android ou iOS. `pnpm dev` ne lance que le site.
 
 ## Variables d'environnement
 
@@ -269,6 +282,7 @@ Trois tâches appellent les routes protégées de la production :
 - [0010 — Fournisseur d'IA pour les conseils de match](docs/decisions/0010-fournisseur-ia-pour-les-conseils.md)
 - [0011 — Assistant IA : outils, boucle d'agent et streaming](docs/decisions/0011-assistant-ia-outils-et-streaming.md)
 - [0012 — Évaluation de l'assistant et serveur MCP](docs/decisions/0012-evaluation-et-serveur-mcp.md)
+- [0013 — Expo et Metro pour l'appli mobile](docs/decisions/0013-expo-et-metro-pour-l-appli-mobile.md)
 
 ## Ma façon de travailler
 

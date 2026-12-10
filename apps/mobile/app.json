@@ -1,0 +1,9 @@
+{
+  "expo": {
+    "name": "NBA Prono League",
+    "slug": "nba-prono-league",
+    "scheme": "nbaprono",
+    "userInterfaceStyle": "automatic",
+    "plugins": ["expo-router"]
+  }
+}

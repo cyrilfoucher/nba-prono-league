@@ -1,6 +1,7 @@
 // API publique de @repo/core.
 export { fetchGamesByDates } from "./balldontlie/client";
 export {
+  formatLongDay,
   getAvailableDays,
   getCurrentParisDay,
   getParisDayRange,

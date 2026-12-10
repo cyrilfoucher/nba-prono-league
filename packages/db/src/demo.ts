@@ -8,6 +8,8 @@ import {
   shiftDay,
 } from "@repo/core";
 
+import { randomBytes } from "./random-bytes";
+
 import type { Prisma, PrismaClient } from "./generated/prisma/client";
 
 type TransactionClient = Prisma.TransactionClient;
@@ -136,7 +138,7 @@ async function setDemoPassword(
 // une erreur annule tout. Le code est donc vérifié libre avant d'être utilisé.
 async function findFreeInviteCode(tx: TransactionClient): Promise<string> {
   for (let attempt = 1; attempt <= MAX_INVITE_CODE_ATTEMPTS; attempt++) {
-    const inviteCode = generateInviteCode();
+    const inviteCode = generateInviteCode(randomBytes);
     const existing = await tx.league.findUnique({ where: { inviteCode }, select: { id: true } });
     if (!existing) {
       return inviteCode;

@@ -29,11 +29,12 @@ const secondPageBody = JSON.stringify({
 });
 
 function calledUrl(index: number): URL {
+  // Le client passe l'URL en texte : le fetch de React Native n'accepte pas d'objet URL.
   const input = vi.mocked(fetch).mock.calls[index]?.[0];
-  if (!(input instanceof URL)) {
-    throw new Error("fetch doit recevoir un objet URL");
+  if (typeof input !== "string") {
+    throw new Error("fetch doit recevoir l'URL en texte");
   }
-  return input;
+  return new URL(input);
 }
 
 function mockTwoPages() {

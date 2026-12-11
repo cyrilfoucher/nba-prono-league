@@ -2,9 +2,9 @@ import { signUpSchema } from "@repo/core";
 import { prisma } from "@repo/db";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
-import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
-import { username } from "better-auth/plugins";
+import { bearer, username } from "better-auth/plugins";
 
 import { IP_ADDRESS_HEADERS } from "../api/client-ip";
 import {
@@ -72,6 +72,22 @@ function getTrustedOrigins(): string[] {
   return isPreview() && branchUrl ? [`https://${branchUrl}`] : [];
 }
 
+interface HookSessionUser {
+  id: string;
+  username: string | null | undefined;
+}
+
+// Ce hook passe avant celui du plugin bearer, qui n'a pas encore changé le jeton en cookie :
+// getSessionFromCtx n'y verrait pas le joueur connecté par l'appli mobile. auth.api.getSession
+// repasse par tous les hooks, comme getCurrentUser, et reconnaît le cookie comme le jeton.
+async function readHookSessionUser(headers: Headers | undefined): Promise<HookSessionUser | null> {
+  if (headers === undefined) {
+    return null;
+  }
+  const session = await auth.api.getSession({ headers });
+  return session === null ? null : { id: session.user.id, username: session.user.username };
+}
+
 export const auth = betterAuth({
   database: prismaAdapter(prisma, { provider: "postgresql" }),
   secret: process.env.BETTER_AUTH_SECRET,
@@ -105,19 +121,17 @@ export const auth = betterAuth({
         });
       }
       // Lue au plus une fois, pour le refus du compte de démo puis pour le limiteur.
-      let session: ReturnType<typeof getSessionFromCtx> | undefined;
-      const readSession = () => (session ??= getSessionFromCtx(ctx));
+      let session: Promise<HookSessionUser | null> | undefined;
+      const readSession = () => (session ??= readHookSessionUser(ctx.headers));
       // Avant le limiteur : ce refus ne vérifie aucun mot de passe, il n'a pas à compter.
       const demoRestriction = DEMO_RESTRICTED_PATHS[ctx.path];
       if (demoRestriction !== undefined) {
-        // Le type de la session ne connaît pas les champs ajoutés par le plugin username.
-        const username: unknown = (await readSession())?.user.username;
-        if (isDemoAccount(typeof username === "string" ? username : null)) {
+        if (isDemoAccount((await readSession())?.username ?? null)) {
           throw new APIError("FORBIDDEN", { message: demoRestriction });
         }
       }
       // auth.api.* (Server Actions) ne passe pas par le limiteur intégré de Better Auth.
-      await enforceRateLimit(ctx, async () => (await readSession())?.user.id ?? null);
+      await enforceRateLimit(ctx, async () => (await readSession())?.id ?? null);
       if (ctx.path === "/change-password") {
         const newPassword = readBodyField(ctx.body, "newPassword");
         if (typeof newPassword !== "string") {
@@ -177,6 +191,8 @@ export const auth = betterAuth({
       usernameValidator: (value) => usernameSchema.safeParse(value).success,
       immutableUsername: true,
     }),
+    // Appli mobile : le jeton signé de « Authorization: Bearer » vaut le cookie de session.
+    bearer({ requireSignature: true }),
     // En dernier : permet aux Server Actions de poser le cookie de session.
     nextCookies(),
   ],

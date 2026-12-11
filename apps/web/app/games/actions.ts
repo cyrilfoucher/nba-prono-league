@@ -1,6 +1,6 @@
 "use server";
 
-import type { GameSide } from "@repo/core";
+import { predictionInputSchema } from "@repo/core";
 import { prisma, savePrediction } from "@repo/db";
 import { revalidatePath } from "next/cache";
 
@@ -13,19 +13,11 @@ export interface PredictionState {
   error?: PredictionFailure;
 }
 
-// Plus grand entier d'une colonne Int de PostgreSQL : au-delà, Prisma lèverait une erreur.
-const MAX_GAME_ID = 2_147_483_647;
-
-function parseGameId(value: string): number | null {
-  if (!/^\d+$/.test(value)) {
-    return null;
-  }
-  const gameId = Number(value);
-  return gameId > 0 && gameId <= MAX_GAME_ID ? gameId : null;
-}
-
-function parsePick(value: string): GameSide | null {
-  return value === "home" || value === "visitor" ? value : null;
+// Le formulaire envoie du texte. Seule une suite de chiffres devient un nombre : « 1e3 »,
+// « 0x10 » ou « 12.0 » seraient acceptés par Number() mais ne viennent pas de la page.
+function readFormInteger(formData: FormData, name: string): number | null {
+  const value = readText(formData, name);
+  return /^\d+$/.test(value) ? Number(value) : null;
 }
 
 // Une action serveur est appelable sans passer par la page : la session est revérifiée ici.
@@ -36,12 +28,15 @@ export async function savePredictionAction(
   const path = getSafeRedirectPath(readText(formData, "path"));
   const user = await requireCurrentUser(path);
 
-  const gameId = parseGameId(readText(formData, "gameId"));
-  const pick = parsePick(readText(formData, "pick"));
-  if (gameId === null || pick === null) {
+  const parsed = predictionInputSchema.safeParse({
+    gameId: readFormInteger(formData, "gameId"),
+    pick: readText(formData, "pick"),
+  });
+  if (!parsed.success) {
     return { error: "invalid" };
   }
 
+  const { gameId, pick } = parsed.data;
   const result = await savePrediction(prisma, user.id, gameId, pick);
   // Seule la page des matchs utilise cette action. Un match fermé entre-temps est aussi
   // réaffiché, pour que la carte montre ses boutons inactifs.

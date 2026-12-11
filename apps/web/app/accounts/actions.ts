@@ -5,14 +5,9 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { readText } from "../components/form-data";
-import { DEMO_ACCOUNT } from "../demo/accounts";
 import { auth } from "./auth";
 import { ensureDeviceCookie } from "./device-cookie";
-import {
-  getSignInErrorMessage,
-  getSignUpErrorMessage,
-  TOO_MANY_ATTEMPTS_CODE,
-} from "./error-messages";
+import { getSignInErrorMessage, getSignUpErrorMessage } from "./error-messages";
 import {
   getSignUpFieldErrors,
   hasErrors,
@@ -20,6 +15,12 @@ import {
   type SignUpFieldErrors,
 } from "./form-data";
 import { getSafeRedirectPath, NEXT_PATH_PARAM } from "./redirect";
+import {
+  DEMO_UNAVAILABLE_MESSAGE,
+  readDemoPassword,
+  signInDemoAccount,
+  signInWithIdentifier,
+} from "./sign-in";
 
 export interface SignUpState {
   // Valeurs remises dans le formulaire après une erreur (jamais le mot de passe).
@@ -71,19 +72,7 @@ export async function signIn(
   await ensureDeviceCookie();
 
   try {
-    const requestHeaders = await headers();
-    // Un pseudo ne peut pas contenir « @ » (règle de signUpSchema) : c'est donc un e-mail.
-    if (identifier.includes("@")) {
-      await auth.api.signInEmail({
-        body: { email: identifier, password },
-        headers: requestHeaders,
-      });
-    } else {
-      await auth.api.signInUsername({
-        body: { username: identifier, password },
-        headers: requestHeaders,
-      });
-    }
+    await signInWithIdentifier(identifier, password, await headers());
   } catch (error) {
     if (!isAPIError(error)) {
       throw error;
@@ -97,35 +86,18 @@ export interface DemoSignInState {
   formError?: string;
 }
 
-const DEMO_UNAVAILABLE_MESSAGE = "La démo n'est pas disponible pour le moment.";
-
 // Connecte le compte de démo. Le mot de passe est lu sur le serveur : il ne passe jamais
 // par le navigateur. Signature prévue pour useActionState.
 export async function signInDemo(): Promise<DemoSignInState> {
-  const password = process.env.DEMO_PASSWORD;
-  if (!password) {
-    console.error("Variable d'environnement manquante : DEMO_PASSWORD");
+  const password = readDemoPassword();
+  if (password === null) {
     return { formError: DEMO_UNAVAILABLE_MESSAGE };
   }
   await ensureDeviceCookie();
 
-  try {
-    await auth.api.signInUsername({
-      body: { username: DEMO_ACCOUNT.username, password },
-      headers: await headers(),
-    });
-  } catch (error) {
-    if (!isAPIError(error)) {
-      throw error;
-    }
-    // Limite atteinte : le message du limiteur donne le délai d'attente.
-    if (error.body?.code === TOO_MANY_ATTEMPTS_CODE) {
-      return { formError: getSignInErrorMessage(error) };
-    }
-    // Par exemple : la démo n'a pas encore été créée par /api/demo/reset, ou DEMO_PASSWORD
-    // a changé depuis la dernière réinitialisation.
-    console.error("Échec de la connexion au compte de démo", error.status, error.body?.code);
-    return { formError: DEMO_UNAVAILABLE_MESSAGE };
+  const result = await signInDemoAccount(password, await headers());
+  if (!result.ok) {
+    return { formError: result.message };
   }
   redirect("/");
 }

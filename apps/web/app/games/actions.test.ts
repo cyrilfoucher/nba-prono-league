@@ -52,15 +52,26 @@ describe("savePredictionAction", () => {
     });
   });
 
-  it.each(["", "abc", "0", "-3", "1.5", "1e3", "99999999999"])(
-    "refuse l'identifiant de match « %s » sans appeler savePrediction",
-    async (gameId) => {
-      const state = await savePredictionAction({}, formDataWith({ gameId }));
+  it.each([
+    "",
+    "abc",
+    "0",
+    "-3",
+    "1.5",
+    "12.0",
+    "1e3",
+    "0x10",
+    " 12",
+    "12 ",
+    "+12",
+    "2147483648",
+    "99999999999",
+  ])("refuse l'identifiant de match « %s » sans appeler savePrediction", async (gameId) => {
+    const state = await savePredictionAction({}, formDataWith({ gameId }));
 
-      expect(state).toEqual({ error: "invalid" });
-      expect(mocks.savePrediction).not.toHaveBeenCalled();
-    },
-  );
+    expect(state).toEqual({ error: "invalid" });
+    expect(mocks.savePrediction).not.toHaveBeenCalled();
+  });
 
   it.each(["", "away", "HOME"])(
     "refuse le choix « %s » sans appeler savePrediction",
@@ -71,6 +82,33 @@ describe("savePredictionAction", () => {
       expect(mocks.savePrediction).not.toHaveBeenCalled();
     },
   );
+
+  it.each([
+    ["2147483647", 2_147_483_647],
+    ["0012", 12],
+  ])("accepte l'identifiant de match « %s »", async (gameId, expected) => {
+    mocks.savePrediction.mockResolvedValue({ ok: true });
+
+    const state = await savePredictionAction({}, formDataWith({ gameId }));
+
+    expect(state).toEqual({});
+    expect(mocks.savePrediction).toHaveBeenCalledWith(
+      expect.anything(),
+      "user-1",
+      expected,
+      "home",
+    );
+  });
+
+  it("refuse un formulaire sans identifiant de match", async () => {
+    const formData = formDataWith({});
+    formData.delete("gameId");
+
+    const state = await savePredictionAction({}, formData);
+
+    expect(state).toEqual({ error: "invalid" });
+    expect(mocks.savePrediction).not.toHaveBeenCalled();
+  });
 
   it("enregistre le pronostic du joueur connecté et rafraîchit la page", async () => {
     mocks.savePrediction.mockResolvedValue({ ok: true });

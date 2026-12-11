@@ -125,3 +125,4 @@ export {
   type AssistantEvalCase,
   type AssistantEvalRun,
 } from "./assistant/evaluation";
+export { predictionInputSchema, type PredictionInput } from "./predictions/prediction-schema";

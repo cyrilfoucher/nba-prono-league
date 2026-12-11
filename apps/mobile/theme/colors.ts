@@ -8,6 +8,8 @@ export type ColorPalette = {
   border: string;
   accent: string;
   accentText: string;
+  onAccent: string;
+  error: string;
 };
 
 export const lightColors: ColorPalette = {
@@ -19,6 +21,8 @@ export const lightColors: ColorPalette = {
   border: "#d9dce3",
   accent: "#f97316",
   accentText: "#c2410c",
+  onAccent: "#1a0c00",
+  error: "#b91c1c",
 };
 
 export const darkColors: ColorPalette = {
@@ -30,6 +34,8 @@ export const darkColors: ColorPalette = {
   border: "#2c3038",
   accent: "#f97316",
   accentText: "#fb923c",
+  onAccent: "#1a0c00",
+  error: "#f87171",
 };
 
 // Comme sur le site, l'en-tête reste sombre dans les deux modes.

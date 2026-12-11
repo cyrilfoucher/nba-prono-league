@@ -61,15 +61,18 @@ export function getSignUpErrorMessage(error: APIError): string {
   return DEFAULT_ERROR_MESSAGE;
 }
 
+// Compte inconnu, mauvais mot de passe ou identifiant mal formé.
+export function isInvalidCredentialsError(error: APIError): boolean {
+  const code = error.body?.code;
+  return code !== undefined && CREDENTIALS_ERROR_CODES.has(code);
+}
+
 export function getSignInErrorMessage(error: APIError): string {
   const tooManyRequests = getTooManyRequestsMessage(error);
   if (tooManyRequests) {
     return tooManyRequests;
   }
-  const code = error.body?.code;
-  return code !== undefined && CREDENTIALS_ERROR_CODES.has(code)
-    ? INVALID_CREDENTIALS_MESSAGE
-    : DEFAULT_ERROR_MESSAGE;
+  return isInvalidCredentialsError(error) ? INVALID_CREDENTIALS_MESSAGE : DEFAULT_ERROR_MESSAGE;
 }
 
 export const PASSWORD_REQUIRED_MESSAGE = "La saisie du mot de passe est requise.";

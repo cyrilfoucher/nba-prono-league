@@ -2,8 +2,10 @@ import { isAPIError, type APIError } from "better-auth/api";
 import { hashPassword } from "better-auth/crypto";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { GET, POST } from "../api/auth/[...all]/route";
 import { auth } from "./auth";
 import { PASSWORD_REQUIRED_MESSAGE } from "./error-messages";
+import { signInWithIdentifier } from "./sign-in";
 
 // Base en mémoire partagée avec les mocks ; les variables d'environnement sont factices
 // et posées avant l'import de auth.ts, qui les lit au chargement.
@@ -17,7 +19,9 @@ const db = vi.hoisted(() => {
   const session: Record<string, unknown>[] = [];
   const account: Record<string, unknown>[] = [];
   const verification: Record<string, unknown>[] = [];
-  return { user, session, account, verification };
+  // Limiteur intégré de Better Auth, utilisé par les requêtes HTTP (auth.handler).
+  const rateLimit: Record<string, unknown>[] = [];
+  return { user, session, account, verification, rateLimit };
 });
 
 // Faux compteur de tentatives : chaque test décide de sa réponse.
@@ -31,8 +35,12 @@ vi.mock("better-auth/adapters/prisma", async () => {
   const { memoryAdapter } = await import("better-auth/adapters/memory");
   return { prismaAdapter: () => memoryAdapter(db) };
 });
-// Hors de Next, cookies() n'existe pas : le plugin est remplacé par un plugin vide.
-vi.mock("better-auth/next-js", () => ({ nextCookies: () => ({ id: "next-cookies" }) }));
+// Hors de Next, cookies() n'existe pas : le plugin est remplacé par un plugin vide. La route
+// HTTP garde le vrai toNextJsHandler.
+vi.mock("better-auth/next-js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("better-auth/next-js")>()),
+  nextCookies: () => ({ id: "next-cookies" }),
+}));
 
 const PASSWORD = "motdepasse-solide";
 
@@ -55,6 +63,15 @@ function cookieHeadersFrom(responseHeaders: Headers): Headers {
     .map((setCookie) => setCookie.split(";")[0])
     .join("; ");
   return new Headers({ cookie });
+}
+
+// En-tête de l'appli mobile : le jeton signé renvoyé par le plugin bearer à la connexion.
+function bearerHeadersFrom(responseHeaders: Headers): Headers {
+  const token = responseHeaders.get("set-auth-token");
+  if (token === null) {
+    throw new Error("Jeton set-auth-token attendu");
+  }
+  return new Headers({ authorization: `Bearer ${token}` });
 }
 
 afterAll(() => {
@@ -427,7 +444,9 @@ describe("compte de démo dans le hook de auth.ts", () => {
 
   // L'inscription refuse le pseudo de démo : le compte est écrit dans la base comme le fait
   // /api/demo/reset (ligne account « credential », mot de passe haché par Better Auth).
-  async function createDemoAccountAndSignIn(): Promise<Headers> {
+  async function createDemoAccountAndSignIn(
+    credential: "cookie" | "bearer" = "cookie",
+  ): Promise<Headers> {
     const now = new Date();
     db.user.push({
       id: "demo-user-id",
@@ -452,7 +471,9 @@ describe("compte de démo dans le hook de auth.ts", () => {
       body: { username: "Demo", password: DEMO_PASSWORD },
       returnHeaders: true,
     });
-    return cookieHeadersFrom(responseHeaders);
+    return credential === "cookie"
+      ? cookieHeadersFrom(responseHeaders)
+      : bearerHeadersFrom(responseHeaders);
   }
 
   async function signUpPlayer(): Promise<Headers> {
@@ -510,6 +531,25 @@ describe("compte de démo dans le hook de auth.ts", () => {
     "refuse %s au compte de démo, sans rien modifier",
     async (_path, message, call) => {
       const headers = await createDemoAccountAndSignIn();
+      const accountBefore = structuredClone(db.account);
+      const sessionsBefore = db.session.length;
+
+      const error = await catchAPIError(call(headers));
+
+      expect(error.status).toBe("FORBIDDEN");
+      expect(error.body?.message).toBe(message);
+      expect(db.user).toHaveLength(1);
+      expect(db.account).toEqual(accountBefore);
+      expect(db.session).toHaveLength(sessionsBefore);
+    },
+  );
+
+  // Le hook de auth.ts passe avant celui du plugin bearer : la session doit y être relue avec
+  // le jeton, sinon l'appli mobile contournerait ces refus.
+  it.each(RESTRICTED_CALLS)(
+    "refuse %s au compte de démo connecté par jeton, sans rien modifier",
+    async (_path, message, call) => {
+      const headers = await createDemoAccountAndSignIn("bearer");
       const accountBefore = structuredClone(db.account);
       const sessionsBefore = db.session.length;
 
@@ -617,5 +657,248 @@ describe("compte de démo dans le hook de auth.ts", () => {
     await auth.api.signUpEmail({ body: { name: username, username, email, password: PASSWORD } });
 
     expect(db.user).toHaveLength(1);
+  });
+});
+
+describe("jeton de l'appli mobile (plugin bearer)", () => {
+  const DEVICE_ID = "0b6f3c2e-8d4a-4f1b-9c7e-2a5d8e1f4b3c";
+
+  beforeEach(() => {
+    for (const rows of Object.values(db)) {
+      rows.length = 0;
+    }
+    consumeRateLimit.mockReset().mockResolvedValue({ allowed: true, retryAfterSeconds: 0 });
+  });
+
+  async function signUp(username: string, email: string): Promise<Headers> {
+    const { headers } = await auth.api.signUpEmail({
+      body: { name: username, username, email, password: PASSWORD },
+      returnHeaders: true,
+    });
+    return headers;
+  }
+
+  // Requête HTTP comme celle de l'appli : adresse IP du Mac, ni cookie ni en-tête Origin.
+  function mobileRequest(path: string, init: RequestInit = {}): Request {
+    return new Request(`http://192.168.1.20:3000/api/auth${path}`, init);
+  }
+
+  it("renvoie un jeton signé dans set-auth-token à la connexion", async () => {
+    await signUp("Joueur_1", "joueur@example.com");
+
+    const { headers, response } = await auth.api.signInUsername({
+      body: { username: "Joueur_1", password: PASSWORD },
+      returnHeaders: true,
+    });
+
+    // Jeton de la table session, suivi d'un point et de sa signature HMAC.
+    const signed = headers.get("set-auth-token");
+    expect(signed?.startsWith(`${String(response?.token)}.`)).toBe(true);
+    expect(signed?.length).toBeGreaterThan(String(response?.token).length + 1);
+  });
+
+  it("reconnaît le joueur par son jeton comme par son cookie", async () => {
+    const signUpHeaders = await signUp("Joueur_1", "joueur@example.com");
+
+    const byBearer = await auth.api.getSession({ headers: bearerHeadersFrom(signUpHeaders) });
+    const byCookie = await auth.api.getSession({ headers: cookieHeadersFrom(signUpHeaders) });
+
+    expect(byBearer?.user.username).toBe("joueur_1");
+    expect(byBearer?.session.id).toBe(byCookie?.session.id);
+  });
+
+  it("refuse le jeton brut de la table session, sans signature", async () => {
+    await signUp("Joueur_1", "joueur@example.com");
+    const { token } = await auth.api.signInEmail({
+      body: { email: "joueur@example.com", password: PASSWORD },
+    });
+
+    const session = await auth.api.getSession({
+      headers: new Headers({ authorization: `Bearer ${token}` }),
+    });
+
+    expect(session).toBeNull();
+  });
+
+  it("refuse un jeton dont la signature a été modifiée", async () => {
+    const token = (await signUp("Joueur_1", "joueur@example.com")).get("set-auth-token");
+    const [value] = String(token).split(".");
+
+    const session = await auth.api.getSession({
+      headers: new Headers({ authorization: `Bearer ${String(value)}.signature-inventee` }),
+    });
+
+    expect(session).toBeNull();
+  });
+
+  it("donne la priorité au jeton quand un cookie de session est aussi envoyé", async () => {
+    const first = await signUp("Joueur_1", "joueur1@example.com");
+    const second = await signUp("Joueur_2", "joueur2@example.com");
+    const headers = cookieHeadersFrom(first);
+    headers.set("authorization", String(bearerHeadersFrom(second).get("authorization")));
+
+    const session = await auth.api.getSession({ headers });
+
+    expect(session?.user.username).toBe("joueur_2");
+  });
+
+  it("garde le cookie quand le jeton envoyé avec lui est invalide", async () => {
+    const headers = cookieHeadersFrom(await signUp("Joueur_1", "joueur@example.com"));
+    headers.set("authorization", "Bearer faux.jeton");
+
+    const session = await auth.api.getSession({ headers });
+
+    expect(session?.user.username).toBe("joueur_1");
+  });
+
+  it("compte une tentative de changement de mot de passe par jeton avec l'id du joueur", async () => {
+    const headers = bearerHeadersFrom(await signUp("Joueur_1", "joueur@example.com"));
+    consumeRateLimit.mockClear();
+
+    await auth.api.changePassword({
+      body: { currentPassword: PASSWORD, newPassword: "nouveau-motdepasse" },
+      headers,
+    });
+
+    expect(consumeRateLimit).toHaveBeenCalledWith(
+      expect.anything(),
+      `rl:identifier:${String(db.user[0]?.id)}:password-check`,
+      expect.any(Number),
+      expect.any(Number),
+    );
+  });
+
+  it("compte la connexion avec l'id d'appareil de l'en-tête x-device-id", async () => {
+    await signUp("Joueur_1", "joueur@example.com");
+    consumeRateLimit.mockClear();
+
+    await auth.api.signInUsername({
+      body: { username: "Joueur_1", password: PASSWORD },
+      headers: new Headers({ "x-device-id": DEVICE_ID }),
+    });
+
+    expect(consumeRateLimit).toHaveBeenCalledWith(
+      expect.anything(),
+      `rl:device:${DEVICE_ID}:sign-in`,
+      5 * 60_000,
+      5,
+    );
+  });
+
+  it("déconnecte par POST /sign-out avec le jeton, sans cookie ni Origin", async () => {
+    const headers = bearerHeadersFrom(await signUp("Joueur_1", "joueur@example.com"));
+    expect(db.session).toHaveLength(1);
+
+    const response = await auth.handler(mobileRequest("/sign-out", { method: "POST", headers }));
+
+    expect(response.status).toBe(200);
+    expect(db.session).toHaveLength(0);
+    expect(await auth.api.getSession({ headers })).toBeNull();
+  });
+
+  it("lit la session par GET /get-session avec le jeton", async () => {
+    const headers = bearerHeadersFrom(await signUp("Joueur_1", "joueur@example.com"));
+
+    const response = await auth.handler(mobileRequest("/get-session", { headers }));
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ user: { username: "joueur_1" } });
+  });
+
+  it("garde le jeton pour les routes mobiles, qui le lisent avec returnHeaders", async () => {
+    await signUp("Joueur_1", "joueur@example.com");
+
+    const headers = await signInWithIdentifier("Joueur_1", PASSWORD, new Headers());
+
+    const session = await auth.api.getSession({ headers: bearerHeadersFrom(headers) });
+    expect(session?.user.username).toBe("joueur_1");
+  });
+
+  it("ne renvoie pas set-auth-token au navigateur à la connexion par la route HTTP", async () => {
+    await signUp("Joueur_1", "joueur@example.com");
+    const signIn = (): Request =>
+      new Request("http://localhost:3000/api/auth/sign-in/username", {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "http://localhost:3000" },
+        body: JSON.stringify({ username: "Joueur_1", password: PASSWORD }),
+      });
+    // Sans la route, Better Auth expose bien le jeton : le test vérifie ce qu'elle retire.
+    expect((await auth.handler(signIn())).headers.has("set-auth-token")).toBe(true);
+
+    const response = await POST(signIn());
+
+    expect(response.status).toBe(200);
+    expect(response.headers.has("set-auth-token")).toBe(false);
+    expect(response.headers.has("access-control-expose-headers")).toBe(false);
+    expect(
+      response.headers
+        .getSetCookie()
+        .some((cookie) => cookie.startsWith("better-auth.session_token=")),
+    ).toBe(true);
+    expect(await response.json()).toMatchObject({ user: { username: "joueur_1" } });
+  });
+
+  it("ne renvoie pas set-auth-token par GET /get-session sur la route HTTP", async () => {
+    const headers = bearerHeadersFrom(await signUp("Joueur_1", "joueur@example.com"));
+    const getSession = (): Request =>
+      new Request("http://localhost:3000/api/auth/get-session", { headers });
+    // Session proche de son expiration : get-session la prolonge et repose le cookie, ce qui
+    // déclenche set-auth-token.
+    const expireSoon = (): void => {
+      Object.assign(db.session[0] ?? {}, { expiresAt: new Date(Date.now() + 60 * 60_000) });
+    };
+    expireSoon();
+    expect((await auth.handler(getSession())).headers.has("set-auth-token")).toBe(true);
+    expireSoon();
+
+    const response = await GET(getSession());
+
+    expect(response.status).toBe(200);
+    expect(response.headers.getSetCookie()).not.toHaveLength(0);
+    expect(response.headers.has("set-auth-token")).toBe(false);
+    expect(response.headers.has("access-control-expose-headers")).toBe(false);
+    expect(await response.json()).toMatchObject({ user: { username: "joueur_1" } });
+  });
+
+  it("refuse /change-password au compte de démo par une requête HTTP avec jeton", async () => {
+    const now = new Date();
+    db.user.push({
+      id: "demo-user-id",
+      name: "Demo",
+      email: "demo@demo.invalid",
+      emailVerified: false,
+      username: "demo",
+      displayUsername: "Demo",
+      createdAt: now,
+      updatedAt: now,
+    });
+    db.account.push({
+      id: "demo-account-id",
+      accountId: "demo-user-id",
+      providerId: "credential",
+      userId: "demo-user-id",
+      password: await hashPassword(PASSWORD),
+      createdAt: now,
+      updatedAt: now,
+    });
+    const { headers: responseHeaders } = await auth.api.signInUsername({
+      body: { username: "Demo", password: PASSWORD },
+      returnHeaders: true,
+    });
+    const headers = bearerHeadersFrom(responseHeaders);
+    headers.set("content-type", "application/json");
+
+    const response = await auth.handler(
+      mobileRequest("/change-password", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ currentPassword: PASSWORD, newPassword: "nouveau-motdepasse" }),
+      }),
+    );
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({
+      message: "Le compte de démo ne permet pas de changer le mot de passe.",
+    });
   });
 });

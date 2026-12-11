@@ -17,8 +17,8 @@ import { isAssistantToolName, type AssistantStreamEvent } from "../../assistant/
 import { buildAssistantSystemPrompt } from "../../assistant/system-prompt";
 import { createAssistantToolbox } from "../../assistant/tools";
 import { describeError } from "../../describe-error";
+import { errorResponse, jsonBodyErrorResponse, readJsonBody } from "../json-body";
 import { missingEnvResponse, readEnv } from "../protected-route";
-import { readLimitedBody } from "../read-limited-body";
 
 export const maxDuration = 60;
 
@@ -49,40 +49,16 @@ const ERROR_MESSAGES: Record<Extract<RunAssistantResult, { ok: false }>["error"]
   "too-many-turns": GENERIC_ERROR,
 };
 
-function errorResponse(message: string, status: number): Response {
-  return Response.json({ error: message }, { status });
-}
-
-// Un autre site ne peut pas envoyer de JSON sans l'accord du navigateur (requête préalable CORS) :
-// exiger ce type protège la route, qui s'appuie sur le cookie de session, contre le CSRF.
-function isJsonRequest(request: Request): boolean {
-  const contentType = request.headers.get("content-type") ?? "";
-  return contentType.split(";")[0]?.trim().toLowerCase() === "application/json";
-}
-
 export async function POST(request: Request): Promise<Response> {
   const user = await getCurrentUser();
   if (user === null) {
     return errorResponse("Connexion requise.", 401);
   }
-  if (!isJsonRequest(request)) {
-    return errorResponse("Le corps de la requête doit être du JSON.", 415);
-  }
-
-  // Lu avec une limite réelle avant toute analyse : un corps géant n'est jamais chargé en entier.
-  const read = await readLimitedBody(request, ASSISTANT_MAX_BODY_BYTES);
+  const read = await readJsonBody(request, ASSISTANT_MAX_BODY_BYTES);
   if (!read.ok) {
-    return read.error === "too-large"
-      ? errorResponse("La requête est trop volumineuse.", 413)
-      : errorResponse("Le corps de la requête n'a pas pu être lu.", 400);
+    return jsonBodyErrorResponse(read.error);
   }
-  let body: unknown;
-  try {
-    body = JSON.parse(read.text);
-  } catch {
-    return errorResponse("Le corps de la requête n'est pas un JSON valide.", 400);
-  }
-  const parsed = requestSchema.safeParse(body);
+  const parsed = requestSchema.safeParse(read.body);
   if (!parsed.success) {
     return errorResponse(parsed.error.issues[0]?.message ?? "Requête invalide.", 400);
   }

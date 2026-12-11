@@ -148,16 +148,40 @@ shell (par exemple avec `export`), ou sa valeur remplacée directement dans la c
    curl -H "Authorization: Bearer $DEMO_RESET_SECRET" http://localhost:3000/api/demo/reset
    ```
 
-### Appli mobile
+### Lancer l'appli mobile sur son téléphone
 
-L'appli mobile (Expo, dans `apps/mobile`) se lance à part, car Expo est interactif :
+L'appli mobile (Expo, dans `apps/mobile`) se lance à part, car Expo est interactif.
+Elle tourne dans Expo Go sur un vrai téléphone, qui appelle le site lancé sur le Mac.
 
-```bash
-pnpm --filter mobile start
-```
+1. Installer l'appli **Expo Go** sur le téléphone (App Store ou Play Store).
+2. Connecter le téléphone et le Mac au **même Wi-Fi**.
+3. Trouver l'adresse IP du Mac sur le Wi-Fi :
 
-Le terminal affiche un QR code à scanner avec l'appli Expo Go, ou propose d'ouvrir un
-émulateur Android ou iOS. `pnpm dev` ne lance que le site.
+   ```bash
+   ipconfig getifaddr en0   # par exemple 192.168.1.20
+   ```
+
+4. Créer le fichier `apps/mobile/.env` (Expo lit le `.env` du dossier de l'appli, pas
+   celui de la racine) avec cette adresse. Le téléphone ne peut pas joindre
+   `localhost`, qui désigne le téléphone lui-même :
+
+   ```bash
+   EXPO_PUBLIC_API_URL=http://<IP>:3000
+   ```
+
+5. Lancer le site, puis, dans un second terminal, l'appli mobile :
+
+   ```bash
+   pnpm dev                    # le site, joignable depuis le réseau local
+   pnpm --filter mobile start  # affiche un QR code
+   ```
+
+6. Scanner le QR code avec l'appareil photo (iOS) ou avec Expo Go (Android).
+
+Au premier lancement, le pare-feu de macOS peut demander d'autoriser `node` à recevoir
+des connexions : il faut accepter, sinon le téléphone ne joint pas le site. Le
+fonctionnement de la connexion mobile est expliqué dans
+[l'ADR 0014](docs/decisions/0014-connexion-mobile-par-jeton.md).
 
 ## Variables d'environnement
 
@@ -174,6 +198,7 @@ Le rôle de chaque variable et la façon d'obtenir sa valeur sont décrits dans
 - `DEMO_PASSWORD`
 - `ANTHROPIC_API_KEY`
 - `ADVICE_SECRET`
+- `EXPO_PUBLIC_API_URL` (dans `apps/mobile/.env`)
 
 ## Tests
 

@@ -8,6 +8,8 @@ import { isDemoSignInIdentifier } from "../demo/accounts";
 import { TOO_MANY_ATTEMPTS_CODE } from "./error-messages";
 
 export const DEVICE_COOKIE = "device_id";
+// L'appli mobile n'a pas de cookie : elle envoie l'id d'appareil dans cet en-tête.
+export const DEVICE_ID_HEADER = "x-device-id";
 
 const MINUTE = 60_000;
 
@@ -91,10 +93,20 @@ function readBodyIdentifier(body: unknown, field: BodyField): string | null {
   return createHash("sha256").update(identifier).digest("hex");
 }
 
-// Le cookie vient du client : une autre forme que celle posée par actions.ts est ignorée.
+// L'id vient du client : une autre forme que celle générée par le serveur (crypto.randomUUID)
+// est ignorée.
+export function isDeviceId(value: string | null | undefined): value is string {
+  return typeof value === "string" && UUID_PATTERN.test(value);
+}
+
+// Le cookie du site d'abord, puis l'en-tête de l'appli mobile.
 function readDeviceId(ctx: RateLimitContext): string | null {
-  const deviceId = ctx.getCookie(DEVICE_COOKIE);
-  return deviceId !== null && UUID_PATTERN.test(deviceId) ? deviceId : null;
+  const cookie = ctx.getCookie(DEVICE_COOKIE);
+  if (isDeviceId(cookie)) {
+    return cookie;
+  }
+  const header = ctx.headers?.get(DEVICE_ID_HEADER);
+  return isDeviceId(header) ? header : null;
 }
 
 // L'id vient de la session lue en base, pas du client : opaque, de longueur bornée et sans

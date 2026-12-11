@@ -7,6 +7,7 @@ import { TOO_MANY_ATTEMPTS_CODE } from "./error-messages";
 interface SignInUsernameCall {
   body: { username: string; password: string };
   headers: Headers;
+  returnHeaders: true;
 }
 
 const mocks = vi.hoisted(() => ({
@@ -79,6 +80,7 @@ describe("signInDemo", () => {
     expect(mocks.signInUsername).toHaveBeenCalledExactlyOnceWith({
       body: { username: "Demo", password: DEMO_PASSWORD },
       headers: mocks.requestHeaders,
+      returnHeaders: true,
     });
     expect(mocks.redirect).toHaveBeenCalledExactlyOnceWith("/");
   });

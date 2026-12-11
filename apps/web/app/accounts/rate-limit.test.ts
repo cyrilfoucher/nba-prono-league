@@ -7,9 +7,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TOO_MANY_ATTEMPTS_CODE } from "./error-messages";
 import {
   DEVICE_COOKIE,
+  DEVICE_ID_HEADER,
   enforceRateLimit,
   getRateLimitCounters,
   getTooManyAttemptsMessage,
+  isDeviceId,
   type SessionUserIdReader,
 } from "./rate-limit";
 
@@ -29,6 +31,7 @@ vi.mock("@repo/db", () => ({ prisma: {}, consumeRateLimit }));
 
 const MINUTE = 60_000;
 const DEVICE_ID = "0b6f3c2e-8d4a-4f1b-9c7e-2a5d8e1f4b3c";
+const OTHER_ID = "7e1d2c3b-4a5f-4e6d-8c7b-9a0f1e2d3c4b";
 const IP = "203.0.113.7";
 
 function sha256(value: string): string {
@@ -117,6 +120,19 @@ describe("getTooManyAttemptsMessage", () => {
       "Trop de tentatives. Nouvel essai possible dans 4 minutes.",
     );
   });
+});
+
+describe("isDeviceId", () => {
+  it("accepte un UUID généré par crypto.randomUUID", () => {
+    expect(isDeviceId(crypto.randomUUID())).toBe(true);
+  });
+
+  it.each([null, undefined, "", "pas-un-uuid", DEVICE_ID.toUpperCase(), `${DEVICE_ID} `])(
+    "refuse %j",
+    (value) => {
+      expect(isDeviceId(value)).toBe(false);
+    },
+  );
 });
 
 describe("getRateLimitCounters", () => {
@@ -238,6 +254,70 @@ describe("getRateLimitCounters", () => {
       expect(keys).toEqual([`rl:ip:${IP}:sign-in`, EMAIL_KEY]);
     },
   );
+
+  it("lit l'id d'appareil de l'en-tête x-device-id quand le cookie est absent", async () => {
+    const keys = await keysOf(
+      createCtx({
+        cookies: {},
+        headers: new Headers({ "x-forwarded-for": IP, [DEVICE_ID_HEADER]: DEVICE_ID }),
+      }),
+    );
+
+    expect(keys).toEqual([`rl:device:${DEVICE_ID}:sign-in`, `rl:ip:${IP}:sign-in`, EMAIL_KEY]);
+  });
+
+  it("préfère le cookie à l'en-tête quand les deux sont présents", async () => {
+    const keys = await keysOf(
+      createCtx({ headers: new Headers({ "x-forwarded-for": IP, [DEVICE_ID_HEADER]: OTHER_ID }) }),
+    );
+
+    expect(keys).toContain(`rl:device:${DEVICE_ID}:sign-in`);
+    expect(keys.join()).not.toContain(OTHER_ID);
+  });
+
+  it("se rabat sur l'en-tête quand le cookie n'a pas la forme d'un UUID", async () => {
+    const keys = await keysOf(
+      createCtx({
+        cookies: { [DEVICE_COOKIE]: "pas-un-uuid" },
+        headers: new Headers({ "x-forwarded-for": IP, [DEVICE_ID_HEADER]: OTHER_ID }),
+      }),
+    );
+
+    expect(keys).toContain(`rl:device:${OTHER_ID}:sign-in`);
+  });
+
+  it.each([
+    ["texte libre", "pas-un-uuid"],
+    ["trop long", "x".repeat(10_000)],
+    ["en majuscules", "0B6F3C2E-8D4A-4F1B-9C7E-2A5D8E1F4B3C"],
+  ])(
+    "ignore un en-tête x-device-id qui n'a pas la forme d'un UUID (%s)",
+    async (_description, deviceId) => {
+      const keys = await keysOf(
+        createCtx({
+          cookies: {},
+          headers: new Headers({ "x-forwarded-for": IP, [DEVICE_ID_HEADER]: deviceId }),
+        }),
+      );
+
+      expect(keys).toEqual([`rl:ip:${IP}:sign-in`, EMAIL_KEY]);
+    },
+  );
+
+  it("garde les mêmes seuils pour l'id d'appareil venu de l'en-tête", async () => {
+    const counters = await countersOf(
+      createCtx({
+        cookies: {},
+        headers: new Headers({ "x-forwarded-for": IP, [DEVICE_ID_HEADER]: DEVICE_ID }),
+      }),
+    );
+
+    expect(counters[0]).toEqual({
+      key: `rl:device:${DEVICE_ID}:sign-in`,
+      windowMs: 5 * MINUTE,
+      max: 5,
+    });
+  });
 
   it("saute le compteur identifiant quand le corps est absent ou l'e-mail vide", async () => {
     for (const body of [null, {}, { email: "   " }, { email: 42 }]) {
